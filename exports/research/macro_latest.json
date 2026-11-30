@@ -1,31 +1,79 @@
 {
-  "compiled_at": "2026-11-27T15:04:17.992999+00:00",
+  "compiled_at": "2026-11-30T16:54:39.755306+00:00",
   "derived_regime": {
     "label": "Espansione / inflazione in accelerazione",
-    "observation_time": "2026-11-27T15:04:17.270140+00:00",
+    "observation_time": "2026-11-30T16:54:38.868799+00:00",
     "reason": "Contesto USA indicativo: produzione industriale 3 mesi +0.22% (a 2026-10); CPI annuo 3.72% (a 2026-09), contro 3.46% tre mesi prima. Confronti solo tra mesi effettivamente osservati, nessuna interpolazione; dati rivisti, vintage storici non certificati, escluso dal ranking."
   },
-  "integrity_sha256": "26b269301d6ae44899d6f5f205579ab3286f5c4a4a14c33666ae56fbab67621b",
+  "integrity_sha256": "27e2869fabc872afcf4060ce56efcb82e4c819bb80fcfbf51514fe46fc468cc6",
   "observations": [
+    {
+      "acquisition_source": "FRED",
+      "input_sha256": "427b48c90539871515a5328794e8848641004cc0b24d7418c9c147a792aba53f",
+      "observed_at": "2026-11-27",
+      "retrieved_at": "2026-11-30T16:54:31.135281+00:00",
+      "series": "BAMLC0A0CM",
+      "source_url": "https://fred.stlouisfed.org/series/BAMLC0A0CM"
+    },
+    {
+      "acquisition_source": "FRED",
+      "input_sha256": "cff859081953ba78e42e5270c1b694ce697f06a031c09f14e4b94fc9c7609eb1",
+      "observed_at": "2026-11-27",
+      "retrieved_at": "2026-11-30T16:54:31.501537+00:00",
+      "series": "BAMLH0A0HYM2",
+      "source_url": "https://fred.stlouisfed.org/series/BAMLH0A0HYM2"
+    },
     {
       "acquisition_source": "BLS",
       "acquisition_url": "https://api.bls.gov/publicAPI/v1/timeseries/data/CUSR0000SA0",
       "input_sha256": "2f42eefb0e6058fda7ee1bbaf36fc3617960eed6ca467245160fddb456803d21",
       "observed_at": "2026-10-01",
-      "retrieved_at": "2026-11-27T15:03:57.132818+00:00",
+      "retrieved_at": "2026-11-30T16:54:30.269163+00:00",
       "series": "CPIAUCSL",
       "source_url": "https://fred.stlouisfed.org/series/CPIAUCSL",
       "value": 337.476
+    },
+    {
+      "acquisition_source": "FRED",
+      "input_sha256": "26071192d0abfc79fb33c9199cb55471ebfd078005cb7e026e607268bcae3c9b",
+      "observed_at": "2026-11-25",
+      "retrieved_at": "2026-11-30T16:54:31.859422+00:00",
+      "series": "DFII10",
+      "source_url": "https://fred.stlouisfed.org/series/DFII10"
+    },
+    {
+      "acquisition_source": "FRED",
+      "input_sha256": "29aea4026ca4631aca50a9c93036d066fd4876ec8e0bc46f1ef568e0ecb3c5cc",
+      "observed_at": "2026-11-25",
+      "retrieved_at": "2026-11-30T16:54:32.228222+00:00",
+      "series": "DGS10",
+      "source_url": "https://fred.stlouisfed.org/series/DGS10"
     },
     {
       "acquisition_source": "FRB-G17",
       "acquisition_url": "https://www.federalreserve.gov/releases/g17/Current/ipdisk/ip_sa.txt",
       "input_sha256": "2501071103b11693d1c48a3401c63ae8e61384b706b4eb728e1045a29448b007",
       "observed_at": "2026-10-01",
-      "retrieved_at": "2026-11-27T15:03:57.325672+00:00",
+      "retrieved_at": "2026-11-30T16:54:30.391021+00:00",
       "series": "INDPRO",
       "source_url": "https://fred.stlouisfed.org/series/INDPRO",
       "value": 103.3954
+    },
+    {
+      "acquisition_source": "FRED",
+      "input_sha256": "1686f2dc2b9896dbb5b731d4cfde212ba323b954147deb920d37e488f7fd5814",
+      "observed_at": "2026-11-20",
+      "retrieved_at": "2026-11-30T16:54:32.692171+00:00",
+      "series": "NFCI",
+      "source_url": "https://fred.stlouisfed.org/series/NFCI"
+    },
+    {
+      "acquisition_source": "FRED",
+      "input_sha256": "03b17876a8e6642625af29376d195df8600549ba21fae9a08eab0b9330d48bb4",
+      "observed_at": "2026-11-27",
+      "retrieved_at": "2026-11-30T16:54:33.071670+00:00",
+      "series": "T10YIE",
+      "source_url": "https://fred.stlouisfed.org/series/T10YIE"
     }
   ],
   "schema_version": "macro-research-summary.v2"
