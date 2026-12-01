@@ -10,6 +10,7 @@ import argparse
 from datetime import datetime, timezone
 import hashlib
 import json
+import math
 import os
 import tempfile
 from pathlib import Path
@@ -22,6 +23,28 @@ from .store import Store
 from .official_macro import CPI_URL, IP_URL
 
 SCHEMA_VERSION = "macro-research-summary.v2"
+# Only latest observations, with issuer attribution; never ICE BofA values.
+# FRED terms: public-domain and citation-required series may be displayed
+# with the original source and FRED acknowledged.
+PUBLIC_LEVELS = {
+    "CPIAUCSL": "Bureau of Labor Statistics",
+    "INDPRO": "Board of Governors of the Federal Reserve System",
+    "DGS10": "Board of Governors of the Federal Reserve System via FRED",
+    "DFII10": "Board of Governors of the Federal Reserve System via FRED",
+    "T10YIE": "Federal Reserve Bank of St. Louis via FRED",
+    "NFCI": "Federal Reserve Bank of Chicago via FRED",
+}
+
+
+def _public_value_valid(code, value):
+    if code not in PUBLIC_LEVELS or isinstance(value, bool):
+        return False
+    if not isinstance(value, (int, float)) or not math.isfinite(value):
+        return False
+    if code in ("CPIAUCSL", "INDPRO"):
+        return 0 < value < 1_000_000
+    return -100 < value < 100
+
 ARCHIVE_URL = (
     "https://raw.githubusercontent.com/simfed78/"
     "Market-Intelligence-Operations-Console/research-data/"
@@ -113,8 +136,11 @@ def _valid(document, *, now=None):
             return False
         if "value" in item:
             value = item["value"]
-            if (code not in ("CPIAUCSL", "INDPRO") or isinstance(value, bool)
-                    or not isinstance(value, (float,int)) or not 0 < value < 1_000_000):
+            if not _public_value_valid(code, value):
+                return False
+            if code not in ("CPIAUCSL", "INDPRO") and (
+                    item.get("acquisition_source") != "FRED" or
+                    item.get("source_attribution") != PUBLIC_LEVELS[code]):
                 return False
     derived = document.get("derived_regime")
     if not isinstance(derived, dict):
@@ -154,10 +180,14 @@ def build_archive(root, *, now=None):
             **({"acquisition_url": original["source_url"]}
                if original["source"] in ("BLS","FRB-G17") else {}),
         }
-        # Public-sector CPI and IP latest observations may be quoted;
-        # do not redistribute raw historical CSV, or proprietary IG/HY levels.
-        if code in ("CPIAUCSL", "INDPRO"):
-            item["value"] = float(row["value"])
+        # Display only the latest permitted value with its attribution.
+        # ICE credit-spread observations remain provenance-only.
+        value = float(row["value"])
+        if _public_value_valid(code, value):
+            item["value"] = value
+            item["source_attribution"] = PUBLIC_LEVELS[code] + (
+                " via FRED" if original["source"] in ("FRED","FRED-MD")
+                and code in ("CPIAUCSL","INDPRO") else "")
         observations.append(item)
     derived = {
         "label": result["label"] if result["label"] != "Non disponibile" else None,
@@ -184,9 +214,20 @@ def merge_archive(previous, incoming, *, now=None):
         if before is None or (item["observed_at"], item["retrieved_at"]) > (
                 before["observed_at"], before["retrieved_at"]):
             entries[item["series"]] = item
-    newer_regime = new.get("derived_regime") or {}
-    older_regime = old.get("derived_regime") or {}
-    derived = newer_regime if newer_regime.get("label") else older_regime
+    # A regime must describe the exact CPI/IP inputs selected in this merge.
+    # Do not silently attach an old inference to a newer partial release.
+    derived = {}
+    for candidate in (new, old):
+        proposed = candidate.get("derived_regime") or {}
+        evidence = {item["series"]: item for item in candidate.get("observations", [])}
+        if proposed.get("label") and all(
+            code in entries and code in evidence
+            and entries[code]["input_sha256"] == evidence[code]["input_sha256"]
+            and entries[code]["observed_at"] == evidence[code]["observed_at"]
+            for code in ("CPIAUCSL", "INDPRO")
+        ):
+            derived = proposed
+            break
     document = {"schema_version": SCHEMA_VERSION, "compiled_at": now.isoformat(),
                 "observations": [entries[k] for k in sorted(entries)],
                 "derived_regime": derived or {"label": None, "reason": None,
@@ -206,7 +247,14 @@ def bootstrap_public_macro(root, *, url=ARCHIVE_URL, now=None):
         document = json.loads(raw.decode("utf-8"))
         if not _valid(document, now=now):
             return {"status": "UNAVAILABLE", "imported": 0}
-        atomic_json(Path(root) / LOCAL_COPY, document)
+        target = Path(root) / LOCAL_COPY
+        if target.exists() and target.stat().st_size <= 120_000:
+            try:
+                previous = json.loads(target.read_text(encoding="utf-8"))
+                document = merge_archive(previous, document, now=now)
+            except (OSError, ValueError, TypeError):
+                pass
+        atomic_json(target, document)
         return {"status": "ARCHIVED", "imported": len(document["observations"])}
     except (OSError, ValueError, TypeError, KeyError):
         return {"status": "UNAVAILABLE", "imported": 0}
@@ -237,13 +285,14 @@ def archived_macro_context(root, *, as_of=None):
             "observed_at": observed, "retrieved_at": item["retrieved_at"] if item else None,
             "available_at": item["retrieved_at"] if item else None,
             "source": item["acquisition_source"] if item else "FRED",
+            "source_attribution": item.get("source_attribution") if item else None,
             "source_url": (item.get("acquisition_url")
                            if item and item.get("acquisition_url")
                            else f"https://fred.stlouisfed.org/series/{code}"),
             "status": ("DEGRADED" if item and "value" in item else
                        "ARCHIVED_METADATA" if item else "MISSING"),
             "stale": stale, "vintage": "Revised latest; original release vintage not verified",
-            "reason": ("Latest public-sector observation; full history on official series page"
+            "reason": ("Latest attributable observation; history at source"
                        if item and "value" in item else
                        "Historical series withheld; see linked official source"
                        if item else "No verified published indicator"),
@@ -279,7 +328,8 @@ def main(argv=None):
     if result["observations"]:
         atomic_json(args.output, result)
     print(json.dumps({"published_indicators": len(result["observations"]),
-                      "raw_values_published": 0}))
+                      "latest_values_published": sum("value" in item for item in result["observations"]),
+                      "raw_histories_published": 0}))
     return 0
 
 
