@@ -1,25 +1,25 @@
 {
-  "compiled_at": "2026-12-04T05:57:51.982702+00:00",
+  "compiled_at": "2026-12-07T16:59:18.646643+00:00",
   "derived_regime": {
     "label": "Espansione / inflazione in accelerazione",
-    "observation_time": "2026-12-04T05:57:51.161192+00:00",
+    "observation_time": "2026-12-07T16:59:17.858616+00:00",
     "reason": "Contesto USA indicativo: produzione industriale 3 mesi +0.22% (a 2026-10); CPI annuo 3.72% (a 2026-09), contro 3.46% tre mesi prima. Confronti solo tra mesi effettivamente osservati, nessuna interpolazione; dati rivisti, vintage storici non certificati, escluso dal ranking."
   },
-  "integrity_sha256": "4f1dc1c1b82573539902fc03abed9aa47364abc4ca5f60e5b8030c7e1e924f22",
+  "integrity_sha256": "b4218c4852f6ea85d9dc63f473b738c68f8af9060db1e9ee926da9e5f3b3e491",
   "observations": [
     {
       "acquisition_source": "FRED",
-      "input_sha256": "4a47d98094a71993c2260b42f6860cf2e2bd159f50caec35742171d31bf3b07e",
-      "observed_at": "2026-12-02",
-      "retrieved_at": "2026-12-04T05:57:44.960399+00:00",
+      "input_sha256": "60892d95bcfe6e7dbbb9e3336fd1053b31c26e5f732b8c4b79d6580565d897b7",
+      "observed_at": "2026-12-04",
+      "retrieved_at": "2026-12-07T16:59:13.011181+00:00",
       "series": "BAMLC0A0CM",
       "source_url": "https://fred.stlouisfed.org/series/BAMLC0A0CM"
     },
     {
       "acquisition_source": "FRED",
-      "input_sha256": "641ffd152632007cf9faa0d68b9773666f1998f3a1e8178d10a89ffb0884d3c1",
-      "observed_at": "2026-12-02",
-      "retrieved_at": "2026-12-04T05:57:45.855956+00:00",
+      "input_sha256": "bd23d6fd05053446fc4f1a04aa945337f0e9b124f363266225c186198d3857b0",
+      "observed_at": "2026-12-04",
+      "retrieved_at": "2026-12-07T16:59:13.062442+00:00",
       "series": "BAMLH0A0HYM2",
       "source_url": "https://fred.stlouisfed.org/series/BAMLH0A0HYM2"
     },
@@ -28,24 +28,24 @@
       "acquisition_url": "https://api.bls.gov/publicAPI/v1/timeseries/data/CUSR0000SA0",
       "input_sha256": "2f42eefb0e6058fda7ee1bbaf36fc3617960eed6ca467245160fddb456803d21",
       "observed_at": "2026-10-01",
-      "retrieved_at": "2026-12-04T05:57:44.151768+00:00",
+      "retrieved_at": "2026-12-07T16:59:10.557297+00:00",
       "series": "CPIAUCSL",
       "source_url": "https://fred.stlouisfed.org/series/CPIAUCSL",
       "value": 337.476
     },
     {
       "acquisition_source": "FRED",
-      "input_sha256": "0ea1b86ebee27af5144f56d9dc84a21766f97e688dcef2935609431a3401c8c0",
-      "observed_at": "2026-12-02",
-      "retrieved_at": "2026-12-04T05:57:46.086008+00:00",
+      "input_sha256": "321b09eb420b55ad5d368185b1caf33e06b2ea860b3ad21aaf4190657738fdc1",
+      "observed_at": "2026-12-03",
+      "retrieved_at": "2026-12-07T16:59:13.460884+00:00",
       "series": "DFII10",
       "source_url": "https://fred.stlouisfed.org/series/DFII10"
     },
     {
       "acquisition_source": "FRED",
-      "input_sha256": "a537dc24be25f5f35f1bc439dafec6727845a4a8a36ecab5661db2d514393297",
-      "observed_at": "2026-12-02",
-      "retrieved_at": "2026-12-04T05:57:46.476808+00:00",
+      "input_sha256": "054fb3caaab275b86770c4d98b08314fa56dabf25f253f9f6f0155f15c94a5e6",
+      "observed_at": "2026-12-03",
+      "retrieved_at": "2026-12-07T16:59:14.127490+00:00",
       "series": "DGS10",
       "source_url": "https://fred.stlouisfed.org/series/DGS10"
     },
@@ -54,7 +54,7 @@
       "acquisition_url": "https://www.federalreserve.gov/releases/g17/Current/ipdisk/ip_sa.txt",
       "input_sha256": "2501071103b11693d1c48a3401c63ae8e61384b706b4eb728e1045a29448b007",
       "observed_at": "2026-10-01",
-      "retrieved_at": "2026-12-04T05:57:44.376491+00:00",
+      "retrieved_at": "2026-12-07T16:59:10.762344+00:00",
       "series": "INDPRO",
       "source_url": "https://fred.stlouisfed.org/series/INDPRO",
       "value": 103.3954
@@ -63,15 +63,15 @@
       "acquisition_source": "FRED",
       "input_sha256": "d06f747cf793a3f529017899d6db9a04f65d5f0b2b4219606577384b518a428c",
       "observed_at": "2026-11-27",
-      "retrieved_at": "2026-12-04T05:57:47.079831+00:00",
+      "retrieved_at": "2026-12-07T16:59:14.522410+00:00",
       "series": "NFCI",
       "source_url": "https://fred.stlouisfed.org/series/NFCI"
     },
     {
       "acquisition_source": "FRED",
-      "input_sha256": "aff93efa3a5144984ebfec5e17aeb8a7474d4890c1ffa565ec2410b83a4bdfa3",
-      "observed_at": "2026-12-03",
-      "retrieved_at": "2026-12-04T05:57:47.121027+00:00",
+      "input_sha256": "4e9d391ecd8ba1929f7540cd8687f4a605f74862cceacb31c133bbcd06d84cc5",
+      "observed_at": "2026-12-04",
+      "retrieved_at": "2026-12-07T16:59:14.971986+00:00",
       "series": "T10YIE",
       "source_url": "https://fred.stlouisfed.org/series/T10YIE"
     }
