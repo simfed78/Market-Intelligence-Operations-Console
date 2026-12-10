@@ -5,12 +5,14 @@ conditions fail closed in the Committee policy.
 """
 from __future__ import annotations
 
+import json
 import pandas as pd
 import streamlit as st
 
 from src.intelligence.phase3_committee import ranked_decisions, evaluate
 from src.intelligence.jane_street import binary_scenario
 from src.intelligence.spx_edge_library import SETUPS, FIELDS, parse_events, evaluate_library
+from src.intelligence.decision_journal import pretrade_record, posttrade_record
 
 ENGINE_VIEWS = {
     "Investment Committee": None,
@@ -167,12 +169,66 @@ def _spx_edge_lab():
     st.caption("Fixed holdout, descriptive metrics only. Do not select or tune setups on the holdout; no approval follows from a positive EV or sample count.")
 
 
+def _decision_journal_lab():
+    st.subheader("Decision Quality Journal")
+    st.caption("Use the local dashboard for private trades. Records remain in this session unless you download them; the hash is not a trusted timestamp or immutable storage.")
+    with st.form("js_pretrade"):
+        instrument = st.text_input("Instrument", value="SPX500")
+        setup = st.selectbox("Setup", list(SETUPS))
+        horizon = st.text_input("Time horizon / exit deadline")
+        direction = st.selectbox("Direction", ["LONG", "SHORT"])
+        a, b, c = st.columns(3)
+        entry = a.number_input("Entry", min_value=0.01, value=6000.0)
+        stop = b.number_input("Stop", min_value=0.01, value=5990.0)
+        target = c.number_input("Target", min_value=0.01, value=6020.0)
+        costs = st.number_input("Round-trip costs (points)", min_value=0.0, value=1.0)
+        p = st.slider("Assumed probability (%)", 0, 100, 42)
+        lo = st.slider("Lower assumption (%)", 0, 100, 30)
+        hi = st.slider("Upper assumption (%)", 0, 100, 55)
+        source = st.text_input("Probability provenance (include uncertainty)")
+        evidence = st.text_area("Ex-ante evidence and thesis")
+        invalidation = st.text_area("Invalidation, risk limit and planned response")
+        submitted = st.form_submit_button("Freeze hypothetical pre-trade record")
+    if submitted:
+        try:
+            record = pretrade_record(instrument, setup, horizon, direction, entry, stop, target,
+                                     costs, p/100, lo/100, hi/100, evidence, source, invalidation)
+            st.session_state["js_pre_record"] = record
+            st.session_state.pop("js_post_record", None)
+        except (ValueError, TypeError, OverflowError) as exc:
+            st.error(str(exc))
+    pre = st.session_state.get("js_pre_record")
+    if pre is None:
+        return
+    st.write(f"Saved in session: {pre['instrument']} · {pre['direction']} · {pre['created_at']}")
+    st.caption(f"Expected value (hypothetical): {pre['scenario']['expected_value']:+.2f} points · ID {pre['decision_id'][:12]}")
+    st.download_button("Download pre-trade JSON", json.dumps(pre, indent=2), file_name="decision_pre.json", mime="application/json")
+    with st.form("js_posttrade"):
+        actual_entry = st.number_input("Actual entry", min_value=0.01, value=float(pre["entry"]))
+        actual_exit = st.number_input("Actual exit", min_value=0.01, value=float(pre["stop"]))
+        actual_cost = st.number_input("Actual total costs (points)", min_value=0.0, value=float(pre["cost_points"]))
+        adherence = st.selectbox("Process adherence", ["UNKNOWN", "FOLLOWED_PLAN", "DEVIATED"])
+        notes = st.text_area("Review evidence: what was known at entry, what changed, execution deviations")
+        reviewed = st.form_submit_button("Record separate post-trade review")
+    if reviewed:
+        try:
+            st.session_state["js_post_record"] = posttrade_record(pre, actual_entry, actual_exit, actual_cost, adherence, notes)
+        except (ValueError, TypeError, OverflowError) as exc:
+            st.error(str(exc))
+    post = st.session_state.get("js_post_record")
+    if post:
+        st.write(f"Outcome: {post['realized_outcome']} · {post['net_r']:+.2f}R · Process: {post['process_adherence']}")
+        st.caption("A loss is not evidence of a bad decision; plan adherence is not proof of positive EV. Decision quality remains unvalidated.")
+        st.download_button("Download post-trade JSON", json.dumps(post, indent=2), file_name="decision_post.json", mime="application/json")
+
+
 def render_engine_view(view, data, filtered, horizon):
     """Persistent research-terminal views, deliberately not a second standalone app."""
     st.markdown(f"### {view}")
     if view == "Jane Street · Expected Value":
         _jane_street_lab()
         _spx_edge_lab()
+        _decision_journal_lab()
     candidates = _candidates(data, filtered, horizon)
     items = ranked_decisions(candidates, data.get("macro"), limit=10)
     if not items:
