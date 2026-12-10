@@ -165,26 +165,17 @@ def etoro_workspace(data: dict) -> None:
             "Concentrazione critica: il nozionale short SPX500 supera il patrimonio. "
             "Le oscillazioni dell'indice possono incidere rapidamente sull'equity."
         )
-    st.markdown("### Azioni da valutare, in ordine di priorità")
-    for action in result["actions"]:
-        with st.container(border=True):
-            grade = action["severity"]
-            color = {
-                "CRITICA":"#e36b64","ALTA":"#e69b55",
-                "MEDIA":"#b3892d","OSSERVAZIONE":"#087f7c",
-            }.get(grade,"#087f7c")
-            st.markdown(
-                '<span style="display:inline-block;border-radius:999px;'
-                'padding:4px 10px;margin:0 0 6px;font-size:.72rem;'
-                'font-weight:800;letter-spacing:.07em;background:'
-                + color + '18;color:' + color + '">'
-                + grade + '</span>',unsafe_allow_html=True
-            )
-            st.markdown(
-                f"**{action['priority']:02d}. {action['instrument']} — {action['verb']}**"
-            )
-            st.caption(action["reason"])
-            st.write(action["checkpoint"])
+    st.markdown("### Priorità operative")
+    actions = [{"Priorità": a["priority"], "Strumento": a["instrument"],
+                "Azione da valutare": a["verb"], "Rischio": a["severity"],
+                "Condizione / verifica": a["checkpoint"]} for a in result["actions"]]
+    if actions:
+        st.dataframe(pd.DataFrame(actions), hide_index=True, width="stretch")
+        with st.expander("Motivazioni"):
+            for action in result["actions"]:
+                st.write(f"**{action['instrument']} · {action['verb']}** — {action['reason']}")
+    else:
+        st.info("Nessuna priorità disponibile.")
     with st.expander("Composizione e stress test"):
         left,right=st.columns([1,1],gap="large")
         with left:
