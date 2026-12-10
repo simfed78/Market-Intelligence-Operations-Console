@@ -10,7 +10,9 @@ import hashlib
 import json
 import math
 
-MODEL_VERSION = "phase3-committee-v1"
+from src.intelligence.jane_street import committee_assessment
+
+MODEL_VERSION = "phase3-committee-v2-jane-street"
 CORPORATE_KINDS = {"EQUITY", "STOCK"}
 
 
@@ -226,10 +228,11 @@ def evaluate(row, macro=None, portfolio=None, now=None):
         "Livermore": livermore_engine(row),
         "Burry": burry_engine(row, now),
         "Buffett": buffett_engine(row, now),
+        "Jane Street": committee_assessment(row),
     }
     risk = risk_officer(row, now, portfolio)
     technical = engines["Livermore"]["state"]
-    applicable = [v for v in engines.values() if v["confidence"] != "NOT_APPLICABLE"]
+    applicable = [v for k, v in engines.items() if k != "Jane Street" and v["confidence"] != "NOT_APPLICABLE"]
     positives = sum(v["state"] == "CONSTRUCTIVE" for v in applicable)
     # No opaque weighted average. Explicit veto and quorum.
     if row.get("price_status") != "VALID" or technical == "ABSTAIN":
