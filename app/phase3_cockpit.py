@@ -10,6 +10,7 @@ import streamlit as st
 
 from src.intelligence.phase3_committee import ranked_decisions, evaluate
 from src.intelligence.jane_street import binary_scenario
+from src.intelligence.spx_edge_library import SETUPS, FIELDS, parse_events, evaluate_library
 
 ENGINE_VIEWS = {
     "Investment Committee": None,
@@ -128,11 +129,50 @@ def _jane_street_lab():
                "Actual losses may exceed the assumed loss. The Risk Officer remains independent.")
 
 
+def _spx_edge_lab():
+    st.subheader("SPX Statistical Edge Library")
+    st.caption("Upload independently labelled events; session only. No live signal. Input provenance is not certified by the parser.")
+    st.dataframe(pd.DataFrame([{"setup": k, "name": v} for k, v in SETUPS.items()]), hide_index=True)
+    st.download_button("Download empty CSV template", ",".join(FIELDS) + "\n",
+                       file_name="spx_edge_events.csv", mime="text/csv")
+    file = st.file_uploader("Historical event CSV", type=["csv"], key="js_edge_file")
+    cutoff = st.text_input("Predeclared holdout start (ISO 8601 with timezone)",
+                           value="", placeholder="2026-07-01T00:00:00Z", key="js_cutoff")
+    stress = st.number_input("Additional execution cost (R per event)", min_value=0.0,
+                             value=0.10, step=0.05, key="js_cost_stress")
+    if file is None or not cutoff:
+        st.info("DATA UNAVAILABLE — historical events and fixed cutoff required.")
+        return
+    try:
+        if file.size > 10 * 1024 * 1024:
+            raise ValueError("CSV exceeds 10 MB limit")
+        results = evaluate_library(parse_events(file.getvalue().decode("utf-8-sig")), cutoff, stress)
+    except (ValueError, UnicodeError, OverflowError) as exc:
+        st.error(str(exc))
+        return
+    if not results:
+        st.warning("No events to evaluate.")
+        return
+    rows = []
+    for r in results:
+        a, b = r["train"], r["holdout"]
+        rows.append({"Setup": r["setup"], "Instrument": r["instrument"], "Rules": r["rules_version"],
+                     "Regime": r["regime"], "Train n": a["n"], "Holdout n": b["n"],
+                     "Train EV (R)": a["net_ev_r"], "Holdout EV (R)": b["net_ev_r"],
+                     "Stressed EV (R)": r["holdout_stress"]["net_ev_r"],
+                     "Holdout win rate": b["win_rate"], "Brier baseline": r["brier_baseline"],
+                     "Drawdown (R)": b.get("max_drawdown_r"), "Overlaps": r["overlap_excluded"],
+                     "Purged": r["boundary_purged"], "State": r["state"]})
+    st.dataframe(pd.DataFrame(rows), hide_index=True)
+    st.caption("Fixed holdout, descriptive metrics only. Do not select or tune setups on the holdout; no approval follows from a positive EV or sample count.")
+
+
 def render_engine_view(view, data, filtered, horizon):
     """Persistent research-terminal views, deliberately not a second standalone app."""
     st.markdown(f"### {view}")
     if view == "Jane Street · Expected Value":
         _jane_street_lab()
+        _spx_edge_lab()
     candidates = _candidates(data, filtered, horizon)
     items = ranked_decisions(candidates, data.get("macro"), limit=10)
     if not items:
