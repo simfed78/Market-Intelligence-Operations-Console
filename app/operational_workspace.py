@@ -127,7 +127,22 @@ def compact_spx():
             if frame.empty:
                 st.info("Nessun livello attivo disponibile.")
             else:
-                st.dataframe(frame, hide_index=True, column_config={"SPX":st.column_config.NumberColumn(format="%.2f")})
+                focus = frame[frame["Gruppo"].isin(["Daily","0DTE","Full chain"])]
+                higher = frame[~frame["Gruppo"].isin(["Daily","0DTE","Full chain"])]
+                st.markdown("**Livelli della seduta · DEM, 0DTE e full chain**")
+                if not focus.empty:
+                    st.dataframe(focus, hide_index=True, column_config={"SPX":st.column_config.NumberColumn(format="%.2f")})
+                else:
+                    st.info("Livelli della seduta non disponibili.")
+                if not focus["Livello"].str.contains("0DTE Call Wall",case=False,regex=False).any():
+                    st.caption("0DTE Call Wall: non disponibile nello snapshot.")
+                if not focus["Livello"].str.contains("0DTE Put Support",case=False,regex=False).any():
+                    st.caption("0DTE Put Support: non disponibile nello snapshot.")
+                with st.expander("Expected Moves W/M/Q/Y, collar JPM e altri livelli"):
+                    if not higher.empty:
+                        st.dataframe(higher, hide_index=True, column_config={"SPX":st.column_config.NumberColumn(format="%.2f")})
+                    else:
+                        st.info("Livelli superiori non disponibili.")
                 st.caption("Livelli SPX, non quotazioni CFD/ES; verificare il basis sullo strumento negoziato.")
         except (ValueError, TypeError, KeyError, AttributeError, sqlite3.Error, OverflowError) as exc:
             st.error(f"Mappa rifiutata: {exc}")
