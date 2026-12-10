@@ -26,12 +26,13 @@ from app.fineco_workspace import fineco_workspace
 from app.etoro_workspace import etoro_workspace
 from app.phase3_cockpit import render_cockpit, render_engine_view
 from src.intelligence.phase3_committee import ranked_decisions
+from app.operational_workspace import SECTIONS, route_workspace, compact_market, compact_spx, compact_portfolios
 
 GREEN = "#1f4f46"
 AMBER = "#ad7529"
 RED = "#ad4b48"
 COLORS = [GREEN, "#758eab", AMBER, "#8d76a2", "#73a198", RED, "#7d8165"]
-APP_RELEASE = "3B-JANE-STREET-RESEARCH-2026-12-10"
+APP_RELEASE = "4A-OPERATIONS-COMPACT"
 VIEWS = ["Overview", "Investment Committee", "Druckenmiller · Macro", "Livermore · Execution", "Burry · Mispricing", "Buffett · Quality", "Jane Street · Expected Value", "Fineco · Piano operativo", "eToro · Piano operativo", "Asset explorer", "Capital flows", "Macro & relative value", "Trading Desk monitor", "Data quality"]
 HORIZONS = {"1 mese": ("momentum_1m", "ret_21"), "3 mesi": ("momentum_3m", "ret_63"), "6 mesi": ("momentum_6m", "ret_126"), "12 mesi": ("momentum_12m", "ret_252")}
 READINESS_ORDER = {"research candidate": 2, "watch": 1, "blocked": 0}
@@ -256,7 +257,8 @@ def _technical_levels(row: pd.Series, histories: dict) -> str:
 
 def _open_asset(symbol: str) -> None:
     st.session_state["selected_asset"] = symbol
-    st.session_state["workspace"] = "Asset explorer"
+    st.session_state["ops_section"] = "Ricerca"
+    st.session_state["ops_research"] = "Asset explorer"
 
 
 def _ranked(data: dict, score: str) -> pd.DataFrame:
@@ -639,166 +641,151 @@ def _quality(data: dict, filtered: pd.DataFrame) -> None:
 
 
 def main() -> None:
-    st.set_page_config(page_title="Trading Desk · Multi-Asset Intelligence", page_icon="◈", layout="wide")
-    # One-time deep link: a direct phone URL opens Fineco without a sidebar.
-    if st.query_params.get("fineco") == "1":
-        st.session_state["workspace"] = "Fineco · Piano operativo"
-        del st.query_params["fineco"]
-    if st.query_params.get("jane") == "1":
-        st.session_state["workspace"] = "Jane Street · Expected Value"
-        del st.query_params["jane"]
-    if st.query_params.get("etoro") == "1":
-        st.session_state["workspace"] = "eToro · Piano operativo"
-        del st.query_params["etoro"]
+    st.set_page_config(page_title="Trading Desk", page_icon="◈", layout="wide")
+    # Keep old deep links usable; migrate the legacy navigation once.
+    if "ops_section" not in st.session_state:
+        old = st.session_state.get("workspace", "Overview")
+        st.session_state["ops_section"] = route_workspace(old)
+        if old in VIEWS and old != "Overview":
+            st.session_state["ops_research"] = old
+    for param, section, detail in (
+        ("jane", "SPX intraday", None),
+        ("etoro", "Portafogli", "eToro"),
+        ("fineco", "Ricerca", "Fineco · Piano operativo"),
+        ("scalable", "Portafogli", "Scalable Capital"),
+    ):
+        if st.query_params.get(param) == "1":
+            st.session_state["ops_section"] = section
+            if section == "Portafogli":
+                st.session_state["ops_broker"] = detail
+            elif section == "Ricerca":
+                st.session_state["ops_research"] = detail
+            del st.query_params[param]
     _styles()
     st.title("Trading Desk")
-    st.markdown(
-        '<div class="td-hero"><div class="kicker">MULTI-ASSET INTELLIGENCE / RESEARCH ONLY</div>'
-        '<div class="headline">Dai segnali del mercato alle decisioni sul portafoglio</div>'
-        '<div class="sub">Radar quantitativo, allocazione Fineco e gestione del rischio eToro. '
-        'Due capitali distinti, nessun ordine automatico.</div></div>',
-        unsafe_allow_html=True,
-    )
-    st.caption("Dati di fine seduta · Release " + APP_RELEASE)
-    nav_fineco,nav_etoro = st.columns(2)
-    with nav_fineco:
-        st.button(
-            "Fineco · Piano operativo", type="primary", key="fineco_primary_navigation",
-            on_click=lambda: st.session_state.update({"workspace":"Fineco · Piano operativo"}),
-            use_container_width=True,
-        )
-    with nav_etoro:
-        st.button(
-            "eToro · Rischio e azioni", type="secondary", key="etoro_primary_navigation",
-            on_click=lambda: st.session_state.update({"workspace":"eToro · Piano operativo"}),
-            use_container_width=True,
-        )
-    with st.spinner("Lettura degli snapshot locali…"):
+    st.caption("Supporto alle decisioni · Nessun ordine automatico · " + APP_RELEASE)
+    view = st.radio("Area operativa", SECTIONS, horizontal=True, key="ops_section",
+                    label_visibility="collapsed")
+    if view == "SPX intraday":
+        compact_spx()
+        return
+    with st.spinner("Lettura dati…"):
         try:
             data = _load(str(PROJECT_ROOT))
         except (OSError, ValueError, KeyError) as exc:
             st.error(f"Snapshot non leggibile: {exc}")
-            st.code("python -m src.intelligence.refresh --root .", language="bash")
             return
-    if data.get('public_mode') and data.get('latest_run') is None:
+    if data.get("public_mode") and data.get("latest_run") is None:
         start_public_refresh(PROJECT_ROOT)
     _refresh_notice()
     metrics = _frame(data.get("metrics"))
     universe = _frame(data.get("universe"))
-    latest_run = data.get("latest_run")
-    errors=(latest_run or {}).get('errors',[])
-    if errors:
-        valid=int(metrics.get('price_status',pd.Series(dtype=str)).eq('VALID').sum())
-        st.caption(f"Copertura incompleta: {valid}/{len(metrics)} prezzi validi. Alcune fonti non sono state aggiornate.")
-        macro_failures=[item for item in errors if str(item.get('symbol','')).startswith('FRED:')]
-        if macro_failures:
-            macro_observations=_frame((data.get('macro') or {}).get('observations'))
-            stored=int(macro_observations.get('value',pd.Series(dtype=float)).notna().sum())
-            if stored:
-                st.caption(f"FRED: {len(macro_failures)} richieste fallite, ma {stored}/8 serie "
-                           "sono conservate con le rispettive date. Controlla STALE e osservazione nel pannello Macro.")
-            else:
-                st.caption(f"FRED: {len(macro_failures)} richieste fallite; nessuno snapshot macro "
-                           "qualificato disponibile. Il motore Macro si astiene.")
-        with st.expander('Stato delle fonti'):
-            st.dataframe(pd.DataFrame(errors),hide_index=True,width='stretch')
-        if not valid and public_status(PROJECT_ROOT).get('status')!='RUNNING':
-            if st.button('Riprova caricamento',key='retry_sources'):
-                start_public_refresh(PROJECT_ROOT,force=True)
-                st.rerun()
-    if isinstance(latest_run, dict) and latest_run.get("run_at"):
-        st.caption(f"Ultimo run: {latest_run['run_at']} · fonti e date di disponibilità nella diagnostica e nell’Asset explorer.")
+    latest = data.get("latest_run") or {}
     if metrics.empty:
         metrics = universe.copy()
-        for col in ["price_status", "volume_status"]:
-            metrics[col] = "MISSING"
+        metrics["price_status"] = "MISSING"
+        metrics["volume_status"] = "MISSING"
         metrics["ranking_eligible"] = False
+    valid = int(metrics.get("price_status", pd.Series(dtype=str)).eq("VALID").sum())
+    st.caption(f"Dati di fine seduta · ultimo run {latest.get('run_at') or '—'} · prezzi VALID {valid}/{len(metrics)}")
+    if latest.get("errors") or not valid:
+        st.warning("Copertura dati incompleta: verifica le fonti prima di usare i risultati.")
+    if view == "Portafogli":
+        compact_portfolios(data)
+        return
     with st.sidebar:
-        st.markdown("### Trading Desk")
-        view = st.radio("Workspace", VIEWS, label_visibility="collapsed",key="workspace")
-        st.divider()
-        horizon = st.radio("Orizzonte di ricerca", list(HORIZONS), index=1)
-        asset_classes = sorted(metrics.get("asset_class", pd.Series(dtype=str)).dropna().unique())
-        selected_classes = st.multiselect("Asset class", asset_classes, default=asset_classes)
-        regions = sorted(metrics.get("region", pd.Series(dtype=str)).dropna().unique())
-        selected_regions = st.multiselect("Area geografica", regions, default=regions)
-        query = st.text_input("Cerca simbolo o nome", placeholder="SPY, Europa, Treasury…")
-        st.multiselect("Rischio volatilità",["Basso","Medio","Alto","Non determinabile"],default=["Basso","Medio","Alto","Non determinabile"],key="risk_filter")
-        st.multiselect("Stato del segnale",["ENTRY CANDIDATE","RESEARCH CANDIDATE","WATCHLIST","BLOCKED"],default=["ENTRY CANDIDATE","RESEARCH CANDIDATE","WATCHLIST"],key="signal_filter")
-        st.checkbox("Solo Early Opportunity",key="early_filter")
-        only_valid = st.checkbox("Solo prezzi VALID", value=False)
-        only_shortlist = st.checkbox("Solo shortlist", value=False)
-        st.divider()
-        if st.button("Aggiorna dati pubblici",width="stretch"):
-            start_public_refresh(PROJECT_ROOT,force=True)
+        st.markdown("### Dati e filtri")
+        if st.button("Aggiorna dati pubblici", width="stretch"):
+            start_public_refresh(PROJECT_ROOT, force=True)
             st.rerun()
         if st.button("Rileggi snapshot", width="stretch"):
             _load.clear()
             st.rerun()
-        with st.expander("Aggiorna le fonti"):
-            st.caption("Da Terminale, nella cartella del progetto:")
-            st.code("python -m src.intelligence.refresh --root .", language="bash")
-            st.caption("La rilettura qui sopra non scarica nuovi dati.")
+        horizon = st.radio("Orizzonte", list(HORIZONS), index=1)
+        classes = sorted(metrics.get("asset_class", pd.Series(dtype=str)).dropna().unique())
+        selected_classes = st.multiselect("Asset class", classes, default=classes)
+        query = st.text_input("Cerca strumento", placeholder="SPY, Europa, Treasury…")
+        with st.expander("Altri filtri"):
+            regions = sorted(metrics.get("region", pd.Series(dtype=str)).dropna().unique())
+            selected_regions = st.multiselect("Area geografica", regions, default=regions)
+            risk = st.multiselect("Volatilità storica", ["Basso","Medio","Alto","Non determinabile"],
+                                 default=["Basso","Medio","Alto","Non determinabile"], key="risk_filter")
+            states = st.multiselect("Stato del segnale", ["ENTRY CANDIDATE","RESEARCH CANDIDATE","WATCHLIST","BLOCKED"],
+                                    default=["ENTRY CANDIDATE","RESEARCH CANDIDATE","WATCHLIST"],key="signal_filter")
+            early_only = st.checkbox("Solo Early Opportunity", key="early_filter")
+            only_valid = st.checkbox("Solo prezzi VALID")
+            only_shortlist = st.checkbox("Solo shortlist")
+        st.caption("RESEARCH ONLY · DEMO READ ONLY")
     filtered = metrics.copy()
     if "asset_class" in filtered:
-        filtered = filtered[filtered["asset_class"].isin(selected_classes)]
+        filtered = filtered[filtered.asset_class.isin(selected_classes)]
     if "region" in filtered:
-        filtered = filtered[filtered["region"].isin(selected_regions)]
+        filtered = filtered[filtered.region.isin(selected_regions)]
     if query:
-        matches = filtered.get("symbol", pd.Series("", index=filtered.index)).str.contains(query, case=False, regex=False, na=False)
-        matches |= filtered.get("name", pd.Series("", index=filtered.index)).str.contains(query, case=False, regex=False, na=False)
-        filtered = filtered[matches]
+        match = filtered.get("symbol", pd.Series("",index=filtered.index)).str.contains(query,case=False,regex=False,na=False)
+        match |= filtered.get("name", pd.Series("",index=filtered.index)).str.contains(query,case=False,regex=False,na=False)
+        filtered = filtered[match]
     if only_valid:
-        filtered = filtered[filtered["price_status"].eq("VALID")]
-    st.sidebar.caption("RESEARCH_ONLY · DEMO_READ_ONLY")
+        filtered = filtered[filtered.price_status.eq("VALID")]
     store = Store(PROJECT_ROOT)
-    if data.get('public_mode'):
+    if data.get("public_mode"):
         class SessionShortlist:
-            def get_shortlist(self):return st.session_state.get('public_shortlist',[])
+            def get_shortlist(self):
+                return st.session_state.get("public_shortlist", [])
             def set_shortlist(self,symbols):
-                if len(symbols)>10:raise ValueError('Massimo 10 strumenti')
-                st.session_state['public_shortlist']=list(symbols)
-        store=SessionShortlist()
+                if len(symbols)>10:
+                    raise ValueError("Massimo 10 strumenti")
+                st.session_state["public_shortlist"] = list(symbols)
+        store = SessionShortlist()
     try:
         shortlist = store.get_shortlist()
     except (OSError, ValueError, sqlite3.DatabaseError):
         shortlist = []
-    if only_shortlist:
-        filtered = filtered[filtered["symbol"].isin(shortlist)]
+    if only_shortlist and "symbol" in filtered:
+        filtered = filtered[filtered.symbol.isin(shortlist)]
     with st.sidebar.expander(f"Shortlist · {len(shortlist)}/10"):
-        options = universe.get("symbol", pd.Series(dtype=str)).tolist()
-        choice = st.multiselect("Monitoraggio approfondito", options, default=[s for s in shortlist if s in options], max_selections=10)
+        options = universe.get("symbol",pd.Series(dtype=str)).tolist()
+        choice = st.multiselect("Strumenti", options, default=[s for s in shortlist if s in options], max_selections=10)
         if st.button("Salva shortlist", width="stretch"):
             try:
                 store.set_shortlist(choice)
-                st.success("Shortlist salvata.")
                 st.rerun()
             except (OSError, ValueError, sqlite3.DatabaseError) as exc:
                 st.error(str(exc))
     score, ret = HORIZONS[horizon]
     suffix = score.removeprefix("momentum_")
-    # Delta must track the selected horizon; do not relabel the fixed 3m delta.
-    filtered["score_change"] = filtered.get(f"score_change_{suffix}")
-    ranked=_ranked(data,score)
-    if not ranked.empty:
-        added=[c for c in ranked.columns if c not in filtered.columns or c=='opportunity_score']
-        filtered=filtered.drop(columns=['opportunity_score'],errors='ignore').merge(ranked[['symbol']+[c for c in added if c!='symbol']],on='symbol',how='left',validate='one_to_one')
-    st.caption(f"{view} · {len(filtered)} strumenti nel filtro · {horizon}")
-    if view == "Overview":
-        _overview(data, filtered, score, ret)
-    elif view == "Fineco · Piano operativo":
+    ranked = _ranked(data, score)
+    if not ranked.empty and "symbol" in filtered:
+        added = [c for c in ranked.columns if c not in filtered.columns or c=="opportunity_score"]
+        filtered = filtered.drop(columns=["opportunity_score"],errors="ignore").merge(
+            ranked[["symbol"]+[c for c in added if c!="symbol"]],on="symbol",how="left",validate="one_to_one")
+    if view == "Mercati":
+        scope = ranked
+        if not ranked.empty:
+            scope = ranked[ranked.symbol.isin(set(filtered.get("symbol",[])))].copy()
+            scope = scope[scope.risk_category.isin(risk) & scope.signal_state.isin(states)]
+            if early_only:
+                scope = scope[scope.early_opportunity.eq(True)]
+        compact_market(data, scope, _open_asset)
+        return
+    research_views = [v for v in VIEWS if v not in ("Overview","eToro · Piano operativo")]
+    if st.session_state.get("ops_research") not in research_views:
+        st.session_state["ops_research"] = "Asset explorer"
+    detail = st.selectbox("Approfondimenti", research_views, key="ops_research",
+        format_func=lambda v: "Fineco · archivio legacy" if v=="Fineco · Piano operativo" else v)
+    if detail == "Fineco · Piano operativo":
+        st.warning("Workspace storico Fineco: non rappresenta il portafoglio Scalable Capital.")
         fineco_workspace(data)
-    elif view == "eToro · Piano operativo":
-        etoro_workspace(data)
-    elif view in ("Investment Committee", "Druckenmiller · Macro", "Livermore · Execution", "Burry · Mispricing", "Buffett · Quality", "Jane Street · Expected Value"):
-        render_engine_view(view, data, filtered, suffix)
-    elif view == "Asset explorer":
+    elif detail in ("Investment Committee","Druckenmiller · Macro","Livermore · Execution",
+                    "Burry · Mispricing","Buffett · Quality","Jane Street · Expected Value"):
+        render_engine_view(detail, data, filtered, suffix)
+    elif detail == "Asset explorer":
         _explorer(data, filtered)
-    elif view == "Capital flows":
+    elif detail == "Capital flows":
         _flows(filtered)
-    elif view == "Macro & relative value":
+    elif detail == "Macro & relative value":
         _macro(data, filtered)
-    elif view == "Trading Desk monitor":
+    elif detail == "Trading Desk monitor":
         _monitor(data)
     else:
         _quality(data, filtered)
