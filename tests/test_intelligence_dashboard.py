@@ -51,98 +51,115 @@ def launch(monkeypatch,model,*,cards=False):
 def check(app):assert not app.exception,[e.message for e in app.exception]
 
 
+def navigate(app, section, detail=None):
+    app.radio(key="ops_section").set_value(section).run()
+    check(app)
+    if detail is not None:
+        app.selectbox(key="ops_research").set_value(detail).run()
+        check(app)
+    return app
+
+
+def cards(app):
+    return [b for b in app.button if b.label == "Apri grafico e livelli"]
+
+
 def test_homepage_order_top10_factors_and_all_views(monkeypatch,dashboard_model):
+    from src.intelligence.opportunities import top10
     app=launch(monkeypatch,dashboard_model);check(app)
-    headings=[h.value for h in app.subheader]
-    assert headings[:5]==['Global Macro & Risk Regime','Top 10 Multi-Asset Opportunities','Emerging Opportunities / Capital Flow Radar','Equity vs Bonds Relative Value','Market Risk & Vulnerabilities']
-    top=app.dataframe[0].value
-    assert top.opportunity_score.is_monotonic_decreasing
-    assert 'FAKE' not in top.symbol.tolist() and top.signal_state.eq('RESEARCH CANDIDATE').all()
-    assert top.rank_change.isna().all() and 'ret_126' in top
-    factors=app.dataframe[1].value
-    assert factors[['macro_alignment','relative_value_score','capital_flow_score']].isna().all().all()
-    for h in ['1 mese','6 mesi','12 mesi','3 mesi']:
-        app.radio[1].set_value(h).run();check(app)
-        assert app.dataframe[0].value.horizon.eq(ui.HORIZONS[h][0].removeprefix('momentum_')).all()
+    assert app.radio(key="ops_section").options == ["Mercati","SPX intraday","Portafogli","Ricerca"]
+    assert [h.value for h in app.subheader][:2] == ["Contesto di mercato","Opportunità da monitorare"]
+    assert len(cards(app))==5
+    app.radio(key="ops_count").set_value(10).run();check(app)
+    for h in ["1 mese","6 mesi","12 mesi","3 mesi"]:
+        next(r for r in app.radio if r.label=="Orizzonte").set_value(h).run();check(app)
+        expected=top10(dashboard_model["opportunities"][ui.HORIZONS[h][0].removeprefix("momentum_")])
+        assert expected.opportunity_score.is_monotonic_decreasing
+        assert "FAKE" not in expected.symbol.tolist()
+        assert expected.signal_state.eq("RESEARCH CANDIDATE").all()
+        assert expected.rank_change.isna().all()
+        assert expected[["macro_alignment","relative_value_score","capital_flow_score"]].isna().all().all()
+        assert [b.key for b in cards(app)]==["ops_asset_"+s for s in expected.symbol]
+    for section in ["SPX intraday","Portafogli","Ricerca"]:
+        navigate(app,section)
     for view in ui.VIEWS:
-        app.radio[0].set_value(view).run();check(app)
-        if view=='Asset explorer':assert len(app.get('plotly_chart'))==2
-        if view=='Data quality':assert 'source_url' in app.dataframe[0].value
+        if view not in ("Overview","eToro · Piano operativo"):
+            navigate(app,"Ricerca",view)
+            if view=="Asset explorer":assert len(app.get("plotly_chart"))==2
+            if view=="Data quality":assert "source_url" in app.dataframe[0].value
 
 
 def test_filters_empty_asset_region_risk_and_early(monkeypatch,dashboard_model):
     app=launch(monkeypatch,dashboard_model)
-    classes=next(x for x in app.multiselect if x.label=='Asset class')
-    classes.set_value(['Azioni']).run();check(app)
-    assert app.dataframe[0].value.asset_class.eq('Azioni').all()
-    next(x for x in app.multiselect if x.label=='Rischio volatilità').set_value(['Alto']).run();check(app)
-    assert any('Nessuna opportunità' in i.value for i in app.info)
-    next(x for x in app.multiselect if x.label=='Asset class').set_value([]).run()
-    for view in ui.VIEWS:
-        app.radio[0].set_value(view).run();check(app)
+    next(x for x in app.multiselect if x.label=="Asset class").set_value(["Azioni"]).run();check(app)
+    assert {b.key for b in cards(app)}=={"ops_asset_SPY","ops_asset_QQQ","ops_asset_IWM"}
+    next(x for x in app.multiselect if x.label=="Volatilità storica").set_value(["Alto"]).run();check(app)
+    assert not cards(app)
+    next(x for x in app.multiselect if x.label=="Asset class").set_value([]).run();check(app)
+    for view in ("Asset explorer","Capital flows","Macro & relative value","Data quality"):
+        navigate(app,"Ricerca",view)
 
 
 def test_top10_detail_navigation_and_shortlist(monkeypatch,dashboard_model):
     app=launch(monkeypatch,dashboard_model)
-    choice=next(x for x in app.selectbox if x.label=='Apri una scheda strumento')
-    expected=choice.options[-1].split(' · ')[0]
-    choice.select(expected).run()
-    next(b for b in app.button if b.label=='Apri analisi completa').click().run();check(app)
-    assert app.radio[0].value=='Asset explorer' and app.selectbox[0].value==expected
-    assert any('Tesi di ricerca' in h.value for h in app.subheader)
-    next(x for x in app.multiselect if x.label=='Monitoraggio approfondito').set_value(['SPY','IEF']).run()
-    next(b for b in app.button if b.label=='Salva shortlist').click().run();check(app)
-    assert set(MemoryStore.shortlist)=={'SPY','IEF'}
-    next(x for x in app.checkbox if x.label=='Solo shortlist').check().run();check(app)
-    assert set(app.selectbox[0].options)=={'SPY · SPY declared fixture','IEF · IEF declared fixture'}
+    expected=cards(app)[0].key.removeprefix("ops_asset_")
+    cards(app)[0].click().run();check(app)
+    assert app.radio(key="ops_section").value=="Ricerca"
+    assert app.selectbox(key="ops_research").value=="Asset explorer"
+    assert next(x for x in app.selectbox if x.label=="Asset").value==expected
+    assert any("Tesi di ricerca" in h.value for h in app.subheader)
+    next(x for x in app.multiselect if x.label=="Strumenti").set_value(["SPY","IEF"]).run()
+    next(b for b in app.button if b.label=="Salva shortlist").click().run();check(app)
+    assert set(MemoryStore.shortlist)=={"SPY","IEF"}
+    next(x for x in app.checkbox if x.label=="Solo shortlist").check().run();check(app)
+    assert set(next(x for x in app.selectbox if x.label=="Asset").options)=={"SPY · SPY declared fixture","IEF · IEF declared fixture"}
 
 
 def test_missing_sources_and_public_core_independent(monkeypatch,dashboard_model):
-    model=deepcopy(dashboard_model);model['metrics']=pd.DataFrame();model['opportunities']={};model['histories']={};model['core']={};model['latest_run']=None
-    app=launch(monkeypatch,model)
-    for view in ui.VIEWS:
-        app.radio[0].set_value(view).run();check(app)
-    assert app.dataframe[0].value.price_status.eq('MISSING').all()
+    model=deepcopy(dashboard_model);model["metrics"]=pd.DataFrame();model["opportunities"]={};model["histories"]={};model["core"]={};model["latest_run"]=None
+    app=launch(monkeypatch,model);check(app)
+    assert not cards(app)
+    for section in ["SPX intraday","Portafogli","Ricerca"]:
+        navigate(app,section)
+    navigate(app,"Ricerca","Data quality")
+    assert app.dataframe[0].value.price_status.eq("MISSING").all()
 
 
 def test_public_shortlists_are_session_private(monkeypatch,dashboard_model):
-    model=deepcopy(dashboard_model);model['public_mode']=True
+    model=deepcopy(dashboard_model);model["public_mode"]=True
     app=launch(monkeypatch,model)
-    next(m for m in app.multiselect if m.label=='Monitoraggio approfondito').set_value(['SPY']).run()
-    next(b for b in app.button if b.label=='Salva shortlist').click().run();check(app)
-    assert app.session_state['public_shortlist']==['SPY']
+    next(m for m in app.multiselect if m.label=="Strumenti").set_value(["SPY"]).run()
+    next(b for b in app.button if b.label=="Salva shortlist").click().run();check(app)
+    assert app.session_state["public_shortlist"]==["SPY"]
     assert MemoryStore.shortlist==[]
     other=launch(monkeypatch,model);check(other)
-    assert next(m for m in other.multiselect if m.label=='Monitoraggio approfondito').value==[]
+    assert next(m for m in other.multiselect if m.label=="Strumenti").value==[]
 
 
 def test_hosted_cold_start_shows_progress_not_false_outage(monkeypatch,dashboard_model):
-    model=deepcopy(dashboard_model);model['public_mode']=True;model['latest_run']=None
+    model=deepcopy(dashboard_model);model["public_mode"]=True;model["latest_run"]=None
     calls=[]
     def start(root,**kwargs):
-        calls.append(root);return {'status':'RUNNING','completed':44,'total':153}
-    monkeypatch.setattr(ui,'start_public_refresh',start)
-    monkeypatch.setattr(ui,'public_status',lambda root:{'status':'RUNNING','completed':44,'total':153})
+        calls.append(root);return {"status":"RUNNING","completed":44,"total":153}
+    monkeypatch.setattr(ui,"start_public_refresh",start)
+    monkeypatch.setattr(ui,"public_status",lambda root:{"status":"RUNNING","completed":44,"total":153})
     app=launch(monkeypatch,model);check(app)
     assert len(calls)==1 and not app.warning
-    assert app.get('progress') and not MemoryStore.shortlist
+    assert app.get("progress") and not MemoryStore.shortlist
 
 
 def test_mobile_compact_cards_put_action_near_ticker(monkeypatch,dashboard_model):
-    assert ui._compact_default() is True
-    app=launch(monkeypatch,dashboard_model,cards=True);check(app)
-    assert not app.metric  # no four full-width macro cards above the opportunities
-    assert next(c for c in app.checkbox if c.label=='Vista compatta').value
-    buttons=[b for b in app.button if b.label=='Apri scheda']
-    assert len(buttons)==6
-    assert any('Da approfondire' in w.value for w in app.markdown)
-    buttons[0].click().run();check(app)
-    assert app.radio[0].value=='Asset explorer'
+    app=launch(monkeypatch,dashboard_model);check(app)
+    assert not app.metric
+    assert len(cards(app))==5
+    assert any(any(s in w.value for s in ("ATTENDERE","NON OPERARE","EVITARE")) for w in app.markdown)
+    cards(app)[0].click().run();check(app)
+    assert app.radio(key="ops_section").value=="Ricerca"
 
 
 def test_fineco_workspace_default_is_private_and_no_unfunded_orders(monkeypatch,dashboard_model):
     app=launch(monkeypatch,dashboard_model)
-    app.radio[0].set_value("Fineco · Piano operativo").run();check(app)
+    navigate(app,"Ricerca","Fineco · Piano operativo")
     actions=app.dataframe[0].value
     assert set(actions["ETF/ETC"])=={"VALL","PRAB","SGLN"}
     assert actions["EUR massimo"].eq(0).all()
@@ -152,22 +169,25 @@ def test_fineco_workspace_default_is_private_and_no_unfunded_orders(monkeypatch,
     assert any("Commodities" in m.value for m in app.markdown)
 
 
-def test_fineco_primary_navigation_and_release_are_visible(monkeypatch,dashboard_model):
+def test_scalable_primary_navigation_and_release_are_visible(monkeypatch,dashboard_model):
     app=launch(monkeypatch,dashboard_model);check(app)
     assert any(ui.APP_RELEASE in x.value for x in app.caption)
-    button=next(b for b in app.button if b.label=="Fineco · Piano operativo")
-    button.click().run();check(app)
-    assert app.radio[0].value=="Fineco · Piano operativo"
-    assert {x for x in app.dataframe[0].value["ETF/ETC"]}=={"VALL","PRAB","SGLN"}
+    navigate(app,"Portafogli")
+    app.radio(key="ops_broker").set_value("Scalable Capital").run();check(app)
+    assert not app.metric
+    assert any("Nessun collegamento live" in x.value for x in app.info)
+    app.number_input(key="ops_scalable_cash").set_value(100).run()
+    app.number_input(key="ops_scalable_budget").set_value(200).run();check(app)
+    assert "100.00" in app.metric[0].value
+    assert not any("Invia ordine" in b.label for b in app.button)
 
 
 def test_etoro_navigation_and_empty_state_never_invents_balance(monkeypatch,dashboard_model):
     app=launch(monkeypatch,dashboard_model);check(app)
     assert any(ui.APP_RELEASE in x.value for x in app.caption)
-    button=next(x for x in app.button if x.label=="eToro · Rischio e azioni")
-    button.click().run();check(app)
-    assert app.radio[0].value=="eToro · Piano operativo"
-    assert any("Nessun account caricato" in x.value for x in app.info)
+    navigate(app,"Portafogli")
+    assert app.radio(key="ops_broker").value=="eToro"
+    assert any("Nessun dato del conto" in x.value for x in app.info)
     assert not app.metric
     assert not app.get("plotly_chart")
 
@@ -198,7 +218,7 @@ def test_etoro_uploaded_fixture_has_two_real_charts_and_no_trade_buttons(monkeyp
     # launch deliberately resets upload to None; explicitly set patched fixture
     monkeypatch.setattr(etoro_ui,'_read_private_upload',
                         lambda:parse_private_snapshot(fixture))
-    app.radio[0].set_value("eToro · Piano operativo").run();check(app)
+    navigate(app, "Portafogli")
     assert len(app.get("plotly_chart"))==2
     assert any("Short SPX500" in x.label for x in app.metric)
     assert not any("Invia ordine" in x.label for x in app.button)
@@ -208,13 +228,11 @@ def test_etoro_uploaded_fixture_has_two_real_charts_and_no_trade_buttons(monkeyp
 
 
 def test_decision_cards_explain_data_gaps_and_preserve_ranking(monkeypatch,dashboard_model):
-    app=launch(monkeypatch,dashboard_model,cards=True);check(app)
-    messages=' '.join(x.value for x in app.markdown)+ ' '.join(x.value for x in app.caption)
-    assert 'Interessante perché' in messages and 'Da considerare se' in messages
-    assert 'Tesi da riesaminare se' in messages
-    assert 'MISSING' in messages and 'Fonte:' in messages and 'Ingresso non validato' in messages
-    assert 'FAKE' not in messages
-    first=[b for b in app.button if b.label=='Apri scheda'][0].key
-    next(c for c in app.checkbox if c.label=='Vista compatta').uncheck().run();check(app)
-    assert app.dataframe[0].value.opportunity_score.is_monotonic_decreasing
-    assert app.dataframe[0].value.iloc[0].symbol in first
+    from src.intelligence.opportunities import top10
+    app=launch(monkeypatch,dashboard_model);check(app)
+    messages=" ".join(x.value for x in app.markdown)+" ".join(x.value for x in app.caption)
+    assert "Interessante perché" in messages and "Da considerare se" in messages
+    assert "Tesi da riesaminare se" in messages and "Fonte:" in messages
+    assert "MISSING" in messages and "FAKE" not in messages
+    expected=top10(dashboard_model["opportunities"]["3m"])
+    assert cards(app)[0].key=="ops_asset_"+expected.iloc[0].symbol
