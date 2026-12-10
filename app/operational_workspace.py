@@ -53,30 +53,45 @@ def compact_market(data, ranked, open_asset):
         return
     decisions = {d["symbol"]: d for d in ranked_decisions(candidates, macro, limit=10)}
     count = st.radio("Mostra", [5, 10], horizontal=True, key="ops_count", label_visibility="collapsed")
-    for row in candidates.head(count).to_dict("records"):
-        symbol = row["symbol"]
-        d = decisions.get(symbol, {})
-        action = {"WAIT":"ATTENDERE", "AVOID":"EVITARE", "NO TRADE":"NON OPERARE",
-                  "BUY NOW":"CONDIZIONI MODELLO SUPERATE"}.get(d.get("action"), "NON OPERARE")
-        with st.container(border=True):
-            left, right = st.columns([3, 2])
-            left.markdown(f"**{symbol} · {row.get('name') or ''}**")
-            right.markdown(f"**{action}**")
-            st.caption(f"Chiusura {number(d.get('price'))} {row.get('currency') or ''} · seduta {row.get('observed_at') or '—'}")
-            details = decision_summary(row)
-            st.write("**Interessante perché:** " + str(row.get("rationale") or "Tesi non disponibile"))
-            if d.get("entry_threshold") is not None or d.get("invalidation") is not None:
-                st.caption(f"Resistenza 20 sedute {number(d.get('entry_threshold'))} · supporto 20 sedute {number(d.get('invalidation'))} (non ordini/stop)")
-            with st.expander("Conferme, blocchi e fonti"):
-                st.write("**Da considerare se:** " + details["confirmation"])
-                st.write("**Tesi da riesaminare se:** " + details["invalidation"])
-                st.write("Risk Officer: " + str(d.get("risk", {}).get("state", "MISSING")))
-                for reason in d.get("risk", {}).get("blockers", []):
-                    st.caption(reason)
-                for engine, assessment in d.get("engines", {}).items():
-                    st.caption(f"{engine} · {assessment['state']} · {assessment['thesis']}")
-                st.caption(f"Fonte: {row.get('source') or '—'} · acquisizione: {row.get('retrieved_at') or row.get('updated_at') or '—'}")
-            st.button("Apri grafico e livelli", key=f"ops_asset_{symbol}", on_click=open_asset, args=(symbol,))
+    rows = candidates.head(count).to_dict("records")
+    labels = {"WAIT":"ATTENDERE", "AVOID":"EVITARE", "NO TRADE":"NON OPERARE",
+              "BUY NOW":"CONDIZIONI MODELLO SUPERATE"}
+    table = []
+    for row in rows:
+        d = decisions.get(row["symbol"], {})
+        table.append({"Strumento": row["symbol"],
+                      "Azione": labels.get(d.get("action"), "NON OPERARE"),
+                      "Prezzo": number(d.get("price")),
+                      "Conferma >": number(d.get("entry_threshold")),
+                      "Invalidazione <": number(d.get("invalidation")),
+                      "Rischio": d.get("risk", {}).get("state", "MISSING")})
+    st.dataframe(pd.DataFrame(table), hide_index=True, width="stretch")
+    st.caption("Prezzi di fine seduta. Conferma e invalidazione sono riferimenti tecnici a 20 sedute, non ordini o stop. EV non validato.")
+    with st.expander("Dettaglio opportunità · motivazione, grafici e fonti"):
+        for row in candidates.head(count).to_dict("records"):
+            symbol = row["symbol"]
+            d = decisions.get(symbol, {})
+            action = {"WAIT":"ATTENDERE", "AVOID":"EVITARE", "NO TRADE":"NON OPERARE",
+                      "BUY NOW":"CONDIZIONI MODELLO SUPERATE"}.get(d.get("action"), "NON OPERARE")
+            with st.container(border=True):
+                left, right = st.columns([3, 2])
+                left.markdown(f"**{symbol} · {row.get('name') or ''}**")
+                right.markdown(f"**{action}**")
+                st.caption(f"Chiusura {number(d.get('price'))} {row.get('currency') or ''} · seduta {row.get('observed_at') or '—'}")
+                details = decision_summary(row)
+                st.write("**Interessante perché:** " + str(row.get("rationale") or "Tesi non disponibile"))
+                if d.get("entry_threshold") is not None or d.get("invalidation") is not None:
+                    st.caption(f"Resistenza 20 sedute {number(d.get('entry_threshold'))} · supporto 20 sedute {number(d.get('invalidation'))} (non ordini/stop)")
+                with st.expander("Conferme, blocchi e fonti"):
+                    st.write("**Da considerare se:** " + details["confirmation"])
+                    st.write("**Tesi da riesaminare se:** " + details["invalidation"])
+                    st.write("Risk Officer: " + str(d.get("risk", {}).get("state", "MISSING")))
+                    for reason in d.get("risk", {}).get("blockers", []):
+                        st.caption(reason)
+                    for engine, assessment in d.get("engines", {}).items():
+                        st.caption(f"{engine} · {assessment['state']} · {assessment['thesis']}")
+                    st.caption(f"Fonte: {row.get('source') or '—'} · acquisizione: {row.get('retrieved_at') or row.get('updated_at') or '—'}")
+                st.button("Apri grafico e livelli", key=f"ops_asset_{symbol}", on_click=open_asset, args=(symbol,))
     early = ranked[ranked.early_opportunity.eq(True) & ranked.signal_state.ne("BLOCKED")]
     if not early.empty:
         with st.expander("Possibili rotazioni in anticipo"):
@@ -112,8 +127,29 @@ def map_levels(records):
         values.append({"Livello":label,"SPX":v,"Gruppo":str(level.get("group") or "Altro")})
     return {"session":session,"source":source,"available":available,"acquired":acquired,"quality":quality,"levels":values}
 
+def spx_scenarios(levels):
+    """Conditional research hypotheses; no live signal or calibrated probability."""
+    values = {}
+    for row in levels:
+        label = row["Livello"].upper()
+        if label in ("DEM HIGH", "DEM LOW"):
+            values.setdefault(label, set()).add(row["SPX"])
+    if any(len(values.get(k, set())) != 1 for k in ("DEM HIGH", "DEM LOW")):
+        return []
+    hi, lo = next(iter(values["DEM HIGH"])), next(iter(values["DEM LOW"]))
+    if hi <= lo:
+        return []
+    return [
+        {"Setup":"Rejection high", "Direzione":"SHORT", "Conferma (ipot.)":f"5m torna sotto {hi:,.2f} dopo il breach", "Invalidazione":f"5m torna sopra {hi:,.2f}", "Riferimento target":f"Mid DEM {(hi+lo)/2:,.2f}"},
+        {"Setup":"Rejection low", "Direzione":"LONG", "Conferma (ipot.)":f"5m torna sopra {lo:,.2f} dopo il breach", "Invalidazione":f"5m torna sotto {lo:,.2f}", "Riferimento target":f"Mid DEM {(hi+lo)/2:,.2f}"},
+        {"Setup":"Breakout high", "Direzione":"LONG", "Conferma (ipot.)":f"5m chiude sopra {hi:,.2f}", "Invalidazione":f"5m rientra sotto {hi:,.2f}", "Riferimento target":"Non validato"},
+        {"Setup":"Breakout low", "Direzione":"SHORT", "Conferma (ipot.)":f"5m chiude sotto {lo:,.2f}", "Invalidazione":f"5m rientra sopra {lo:,.2f}", "Riferimento target":"Non validato"},
+    ]
+
+
 def compact_spx():
     st.subheader("SPX · Mappa e decisione")
+    st.caption("Stato: WAIT · nessun feed intraday collegato e nessun edge certificato.")
     upload = st.file_uploader("Carica snapshot della Pre-Market Map (JSON)",type=["json"],key="ops_spx_map",
                               help="File warehouse esportato dall'archivio privato; nessun dato broker.")
     if upload is None:
@@ -148,9 +184,14 @@ def compact_spx():
                     else:
                         st.info("Livelli superiori non disponibili.")
                 st.caption("Livelli SPX, non quotazioni CFD/ES; verificare il basis sullo strumento negoziato.")
+                plans = spx_scenarios(m["levels"])
+                if plans:
+                    st.markdown("**Scenari condizionati · non segnali di ingresso**")
+                    st.dataframe(pd.DataFrame(plans), hide_index=True, width="stretch")
+                    st.caption("Ipotesi 5 minuti da verificare; nessun monitoraggio live, stop eseguibile o probabilità calibrata. Su mappe non certificate o storiche gli scenari sono solo illustrativi.")
         except (ValueError, TypeError, KeyError, AttributeError, sqlite3.Error, OverflowError) as exc:
             st.error(f"Mappa rifiutata: {exc}")
-    with st.expander("Valuta la scommessa · Expected Value", expanded=True):
+    with st.expander("Valuta la scommessa · Expected Value", expanded=False):
         _jane_street_lab()
     with st.expander("Registra e rivedi la decisione"):
         _decision_journal_lab()
