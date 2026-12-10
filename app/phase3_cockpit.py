@@ -13,6 +13,7 @@ from src.intelligence.phase3_committee import ranked_decisions, evaluate
 from src.intelligence.jane_street import binary_scenario
 from src.intelligence.spx_edge_library import SETUPS, FIELDS, parse_events, evaluate_library
 from src.intelligence.decision_journal import pretrade_record, posttrade_record
+from app.jane_street_archive import render_archive
 
 ENGINE_VIEWS = {
     "Investment Committee": None,
@@ -226,9 +227,15 @@ def render_engine_view(view, data, filtered, horizon):
     """Persistent research-terminal views, deliberately not a second standalone app."""
     st.markdown(f"### {view}")
     if view == "Jane Street · Expected Value":
-        _jane_street_lab()
-        _spx_edge_lab()
-        _decision_journal_lab()
+        ev, edge, archive, journal = st.tabs(["Expected Value", "Statistical Edge", "Historical Archive & Volatility", "Decision Journal"])
+        with ev:
+            _jane_street_lab()
+        with edge:
+            _spx_edge_lab()
+        with archive:
+            render_archive()
+        with journal:
+            _decision_journal_lab()
     candidates = _candidates(data, filtered, horizon)
     items = ranked_decisions(candidates, data.get("macro"), limit=10)
     if not items:
