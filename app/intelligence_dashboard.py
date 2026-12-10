@@ -688,7 +688,7 @@ def main() -> None:
         metrics["ranking_eligible"] = False
     valid = int(metrics.get("price_status", pd.Series(dtype=str)).eq("VALID").sum())
     st.caption(f"Dati di fine seduta · ultimo run {latest.get('run_at') or '—'} · prezzi VALID {valid}/{len(metrics)}")
-    if latest.get("errors") or not valid:
+    if (latest.get("errors") or not valid) and public_status(PROJECT_ROOT).get("status") != "RUNNING":
         st.warning("Copertura dati incompleta: verifica le fonti prima di usare i risultati.")
     if view == "Portafogli":
         compact_portfolios(data)
