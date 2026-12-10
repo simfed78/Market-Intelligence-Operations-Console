@@ -10,6 +10,7 @@ import pandas as pd
 import streamlit as st
 
 from src.intelligence.opportunities import top10
+from src.intelligence.decision_cards import decision_summary
 from src.intelligence.phase3_committee import ranked_decisions
 from src.intelligence.historical_warehouse import store
 from app.phase3_cockpit import _jane_street_lab, _decision_journal_lab
@@ -62,10 +63,13 @@ def compact_market(data, ranked, open_asset):
             left.markdown(f"**{symbol} · {row.get('name') or ''}**")
             right.markdown(f"**{action}**")
             st.caption(f"Chiusura {number(d.get('price'))} {row.get('currency') or ''} · seduta {row.get('observed_at') or '—'}")
-            st.write(str(row.get("rationale") or "Tesi non disponibile"))
+            details = decision_summary(row)
+            st.write("**Interessante perché:** " + str(row.get("rationale") or "Tesi non disponibile"))
             if d.get("entry_threshold") is not None or d.get("invalidation") is not None:
                 st.caption(f"Resistenza 20 sedute {number(d.get('entry_threshold'))} · supporto 20 sedute {number(d.get('invalidation'))} (non ordini/stop)")
             with st.expander("Conferme, blocchi e fonti"):
+                st.write("**Da considerare se:** " + details["confirmation"])
+                st.write("**Tesi da riesaminare se:** " + details["invalidation"])
                 st.write("Risk Officer: " + str(d.get("risk", {}).get("state", "MISSING")))
                 for reason in d.get("risk", {}).get("blockers", []):
                     st.caption(reason)
