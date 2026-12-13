@@ -138,10 +138,16 @@ def report_map(report, *, now=None):
     if not _text(source,500):
         raise ValueError("Missing report source")
     levels=[]
-    def add(label,value,group,origin):
+    context=[]
+    def add(label,value,group,origin,observed=None):
         if _number(value):
             levels.append({"Livello":label,"SPX":value,"Gruppo":group,
-                           "Fonte":str(origin or source)[:240]})
+                           "Fonte":str(origin or source)[:240],
+                           "Data fonte":observed})
+    def evidence(label,value,unit,origin,observed):
+        if isinstance(value,(int,float)) and not isinstance(value,bool) and math.isfinite(value):
+            context.append({"Indicatore":label,"Valore":value,"Unità":unit,
+                            "Fonte":str(origin or source)[:240],"Data fonte":observed})
     periods={"DEM":"Daily","WEM":"Weekly","MEM":"Monthly","QEM":"Quarterly","YEM":"Yearly"}
     for move in report.get("expected_moves",[]):
         period=move.get("period")
@@ -153,7 +159,7 @@ def report_map(report, *, now=None):
         # Keep published bounds and anchors unchanged, including provisional years.
         suffix=" (prov.)" if move.get("provisional") is True else ""
         for side,value in (("LOW",low),("HIGH",high),("ANCHOR",move.get("anchor"))):
-            add(f"{period} {side}{suffix}",value,periods[period],move.get("source"))
+            add(f"{period} {side}{suffix}",value,periods[period],move.get("source"),move.get("period_start"))
     for entry in report.get("full_chain",[]):
         origin=entry.get("source")
         if not _text(origin):
@@ -161,23 +167,31 @@ def report_map(report, *, now=None):
         for key,label in (("gamma_flip","Gamma Flip"),("call_wall","Call Wall"),
                           ("call_wall_oi","Call Wall OI"),("put_wall","Put Support"),
                           ("max_gex","Highest GEX")):
-            add(f"{label} · {origin}",entry.get(key),"Full chain",origin)
+            add(f"{label} · {origin}",entry.get(key),"Full chain",origin,entry.get("observed_at"))
+        evidence("Net GEX full chain",entry.get("net_gex_usd_billions"),"USD mld",
+                 origin,entry.get("observed_at"))
     zero=report.get("zero_dte") or {}
     for key,label in (("gamma_flip","0DTE Gamma Flip"),("call_wall","0DTE Call Wall"),
                       ("put_wall","0DTE Put Support"),("max_gex","0DTE Highest GEX"),
                       ("gamma_magnet","0DTE Gamma Magnet"),("max_pain","0DTE Max Pain (report)")):
-        add(label,zero.get(key),"0DTE",zero.get("source"))
+        add(label,zero.get(key),"0DTE",zero.get("source"),
+            zero.get("max_pain_observation_date") if key=="max_pain" else zero.get("observed_at"))
+    evidence("Net GEX 0DTE (storico)",zero.get("stale_net_gex_usd_billions"),
+             "USD mld",zero.get("stale_source"),zero.get("stale_observation_date"))
     collar=report.get("jpm_collar") or {}
     for key,label in (("short_call","JPM Short Call"),("long_put","JPM Long Put"),("short_put","JPM Short Put")):
-        add(label,collar.get(key),"JPM collar",collar.get("source"))
+        add(label,collar.get(key),"JPM collar",collar.get("source"),collar.get("holdings_date"))
     vol=report.get("volatility") or {}
-    add("Volatility Trigger",vol.get("proprietary_trigger"),"Volatility",vol.get("source"))
+    add("Volatility Trigger",vol.get("proprietary_trigger"),"Volatility",vol.get("source"),vol.get("observation_date"))
+    for key in ("vix","vix3m","vix9d","vvix"):
+        evidence(key.upper(),vol.get(key),"indice",vol.get("source"),vol.get("observation_date"))
     # Volatility indices are not SPX price levels; don't mix their units.
-    add("SPX Reference",(report.get("reference") or {}).get("value"),"Reference",source)
+    reference=report.get("reference") or {}
+    add("SPX Reference",reference.get("value"),"Reference",source,reference.get("observation_date"))
     if not levels or len(levels)>100:
         raise ValueError("No usable SPX report levels")
     return {"session":session.isoformat(),"source":source,"available":None,
-            "acquired":acquired.isoformat(),"quality":"UNVERIFIED","levels":levels}
+            "acquired":acquired.isoformat(),"quality":"UNVERIFIED","levels":levels,"context":context}
 
 
 def local_map_path():
