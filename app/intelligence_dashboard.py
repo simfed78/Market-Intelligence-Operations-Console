@@ -29,11 +29,11 @@ from app.phase3_cockpit import render_cockpit, render_engine_view
 from src.intelligence.phase3_committee import ranked_decisions
 from app.operational_workspace import SECTIONS, route_workspace, compact_market, compact_spx, compact_portfolios
 
-GREEN = "#1f4f46"
-AMBER = "#ad7529"
-RED = "#ad4b48"
-COLORS = [GREEN, "#758eab", AMBER, "#8d76a2", "#73a198", RED, "#7d8165"]
-APP_RELEASE = "4B-OPERATIONS-CONSOLIDATED-2026-12-13"
+GREEN = "#35d8c3"
+AMBER = "#f5b963"
+RED = "#fb7185"
+COLORS = [GREEN, "#61a8fa", AMBER, "#a78bfa", "#82b9be", RED, "#93a4bd"]
+APP_RELEASE = "4B-OPERATIONS-DARK-2026-12-13"
 VIEWS = ["Overview", "Investment Committee", "Druckenmiller · Macro", "Livermore · Execution", "Burry · Mispricing", "Buffett · Quality", "Jane Street · Expected Value", "Fineco · Piano operativo", "eToro · Piano operativo", "Asset explorer", "Capital flows", "Macro & relative value", "Trading Desk monitor", "Data quality"]
 HORIZONS = {"1 mese": ("momentum_1m", "ret_21"), "3 mesi": ("momentum_3m", "ret_63"), "6 mesi": ("momentum_6m", "ret_126"), "12 mesi": ("momentum_12m", "ret_252")}
 READINESS_ORDER = {"research candidate": 2, "watch": 1, "blocked": 0}
@@ -64,93 +64,89 @@ def _number(value, pct: bool = False) -> str:
 
 def _styles() -> None:
     st.markdown("""<style>
-    :root {--td-ink:#e6edf5;--td-muted:#9badc1;--td-teal:#46d3c4;--td-violet:#a99af5;--td-line:#26384c;}
-    .stApp [data-testid="stAppViewContainer"] {
-      background:radial-gradient(circle at 92% 2%,#102d37 0,#080f19 34%,#080f19 100%);
-      color:var(--td-ink);
+    :root {
+      --td-ink:#e7edf7;--td-muted:#9faec4;--td-teal:#35d8c3;
+      --td-violet:#a78bfa;--td-line:#2a354a;--td-panel:#151d2e;
     }
-    .stApp .block-container {padding-top:1.35rem;padding-bottom:3.2rem;max-width:1460px;}
-    .stApp h1,.stApp h2,.stApp h3,.stApp h4 {letter-spacing:-.035em;color:var(--td-ink);font-weight:740;}
-    .stApp h1 {font-size:2.35rem;margin-bottom:.12rem;}
-    .stApp h2 {font-size:1.8rem;}
-    .stApp h3 {font-size:1.35rem;}
-    .stApp [data-testid="stSidebar"] {
-      background:linear-gradient(175deg,#122b35,#101827 72%);
-      border-right:1px solid #293b50;
+    .stApp [data-testid="stAppViewContainer"] {background:#0d1220;color:var(--td-ink);}
+    .stApp .block-container {padding-top:2rem;padding-bottom:3rem;max-width:1480px;}
+    .stApp h1,.stApp h2,.stApp h3,.stApp h4 {letter-spacing:-.025em;color:var(--td-ink);font-weight:720;}
+    .stApp h1 {font-size:2rem;margin-bottom:.05rem;}
+    .stApp h2 {font-size:1.55rem;}
+    .stApp h3 {font-size:1.2rem;}
+    .stApp [data-testid="stSidebar"] {background:#121929;border-right:1px solid var(--td-line);}
+    .stApp [data-testid="stSidebar"] [role="radiogroup"] label {padding:.2rem .45rem;border-radius:8px;}
+    .stApp [data-testid="stSidebar"] [role="radiogroup"] label:hover {background:#233049;}
+    .stApp .st-key-ops_section [role="radiogroup"] {
+      background:#151d2e;border:1px solid var(--td-line);padding:.35rem .5rem;
+      border-radius:12px;gap:.45rem;flex-wrap:wrap;
     }
-    .stApp [data-testid="stSidebar"] [role="radiogroup"] label {
-      padding:.20rem .45rem;border-radius:10px;transition:background .18s ease;
+    .stApp .st-key-ops_section [role="radiogroup"] label {
+      padding:.5rem .85rem;margin:0;border-radius:8px;min-height:44px;
     }
-    .stApp [data-testid="stSidebar"] [role="radiogroup"] label:hover {background:#263c4a;}
+    .stApp .st-key-ops_section [role="radiogroup"] label:has(input:checked) {
+      background:#253550;box-shadow:inset 0 -2px 0 var(--td-teal);
+    }
     .stApp [data-testid="stMetric"] {
-      border:1px solid #273b4c;border-radius:17px;padding:1rem 1.1rem;
-      background:#111e2d;box-shadow:0 7px 24px rgba(0,0,0,.20);
-      min-height:118px;
+      border:1px solid var(--td-line);border-radius:12px;padding:.85rem 1rem;
+      background:var(--td-panel);min-height:100px;
     }
-    .stApp [data-testid="stMetricLabel"] {color:var(--td-muted);font-size:.84rem;font-weight:650;}
-    .stApp [data-testid="stMetricValue"] {color:var(--td-ink);font-weight:750;letter-spacing:-.04em;}
+    .stApp [data-testid="stMetricLabel"] {color:var(--td-muted);font-size:.82rem;font-weight:650;}
+    .stApp [data-testid="stMetricValue"] {color:var(--td-ink);font-weight:750;letter-spacing:-.035em;}
     .stApp [data-testid="stVerticalBlockBorderWrapper"]>div,
-    .stApp [data-testid="stExpander"] {
-      border-radius:18px!important;border-color:#304153!important;
-    }
-    .stApp [data-testid="stDataFrame"] {border-radius:14px;overflow:hidden;border:1px solid #304153;}
+    .stApp [data-testid="stExpander"] {border-radius:12px!important;border-color:var(--td-line)!important;background:var(--td-panel);}
+    .stApp [data-testid="stDataFrame"] {border-radius:10px;overflow:hidden;border:1px solid var(--td-line);}
+    .stApp button {border-radius:8px;min-height:40px;}
     .stApp div[data-testid="stButton"] button[kind="primary"] {
-      border:0;border-radius:12px;
-      background:linear-gradient(120deg,#0a7777,#1769a5);
-      color:white;min-height:45px;font-weight:700;
-      box-shadow:0 8px 20px rgba(8,111,123,.18);
+      border:1px solid #35d8c3;background:#167a74;color:white;font-weight:700;
     }
-    .stApp button {border-radius:10px;}
-    .td-hero {
-      position:relative;overflow:hidden;border-radius:22px;
-      padding:1.3rem 1.6rem;margin:.65rem 0 1rem;
-      background:linear-gradient(110deg,#142b3c,#0e5262 61%,#087f7c);
-      box-shadow:0 20px 38px rgba(13,47,67,.13);color:#e2f6f6;
-    }
-    .td-hero:after {
-      content:"";position:absolute;width:250px;height:250px;border-radius:50%;
-      right:-95px;top:-110px;border:35px solid rgba(255,255,255,.08);
-    }
-    .td-hero .kicker {font-size:.69rem;letter-spacing:.14em;font-weight:800;color:#86f4de;}
-    .td-hero .headline {font-size:1.34rem;font-weight:800;letter-spacing:-.03em;margin:.24rem 0;}
-    .td-hero .sub {font-size:.86rem;color:#c4dedf;line-height:1.55;max-width:780px;}
-    .td-release {font-size:.7rem;color:var(--td-muted);letter-spacing:.04em;}
-    .td-section-kicker {font-size:.70rem;font-weight:800;color:var(--td-teal);letter-spacing:.14em;margin:.6rem 0 0;}
-    .td-risk-banner {
-      border-left:4px solid #eb726b;border-radius:10px;padding:.8rem 1rem;
-      margin:.7rem 0 1rem;background:#392321;color:#ffd6cf;font-size:.92rem;
-    }
-    .td-action-label {font-size:.70rem;font-weight:850;letter-spacing:.11em;margin-bottom:.3rem;}
-    .td-signal-band {
-      background:linear-gradient(90deg,#153c39,#1c2d45);
-      border:1px solid #2b534c;border-radius:14px;
-      padding:.85rem 1.1rem;margin:.45rem 0 .95rem;color:#daf6f2;
-    }
-    .stApp [data-testid="stCaptionContainer"] {color:#9badc1;}
-    @media(max-width:760px){
-      .stApp .block-container {padding:1rem .65rem 2rem;}
-      .stApp h1 {font-size:1.83rem;line-height:1.08;}
-      .stApp h2 {font-size:1.45rem;}
-      .stApp h3 {font-size:1.18rem;}
-      .stApp [data-testid="stMetric"] {min-height:94px;padding:.7rem .75rem;}
-      .stApp [data-testid="stMetricValue"] {font-size:1.33rem;}
-      .td-hero {border-radius:16px;padding:1rem .95rem;}
-      .td-hero .headline {font-size:1.14rem;}
-      .td-hero .sub {font-size:.77rem;}
+    .stApp [data-testid="stCaptionContainer"] {color:var(--td-muted);}
+    .td-hero {background:linear-gradient(110deg,#19253b,#20324b);border:1px solid var(--td-line);border-radius:12px;padding:1rem 1.3rem;margin:.5rem 0;}
+    .td-hero .kicker,.td-section-kicker {font-size:.72rem;letter-spacing:.1em;font-weight:750;color:var(--td-teal);}
+    .td-hero .headline {font-size:1.25rem;font-weight:750;margin:.2rem 0;}
+    .td-hero .sub,.td-release {font-size:.82rem;color:var(--td-muted);}
+    .td-risk-banner {border-left:3px solid #fb7185;border-radius:8px;padding:.8rem 1rem;background:#352131;color:#ffd9df;}
+    .td-action-label {font-size:.75rem;font-weight:750;letter-spacing:.06em;margin-bottom:.3rem;}
+    .td-signal-band {border:1px solid #34465c;background:#18263c;border-radius:10px;padding:.8rem 1rem;margin:.5rem 0;color:var(--td-ink);}
+    .td-kpi-grid {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:.45rem 0 .85rem;}
+    .td-kpi {background:var(--td-panel);border:1px solid var(--td-line);border-radius:12px;padding:.8rem .95rem;border-top:2px solid #556782;min-width:0;}
+    .td-kpi.good {border-top-color:#35d8c3;} .td-kpi.warn {border-top-color:#f5b963;} .td-kpi.info {border-top-color:#a78bfa;}
+    .td-kpi-label {font-size:.72rem;font-weight:650;color:var(--td-muted);letter-spacing:.045em;}
+    .td-kpi-value {font-size:1.5rem;font-weight:760;line-height:1.3;color:var(--td-ink);overflow-wrap:anywhere;font-variant-numeric:tabular-nums;}
+    .td-kpi-note {font-size:.74rem;color:var(--td-muted);line-height:1.3;}
+    .td-priority {background:#151d2e;border:1px solid var(--td-line);border-left:3px solid #a78bfa;border-radius:10px;padding:.85rem 1rem;min-height:126px;}
+    .td-priority .ticker {font-size:1.18rem;font-weight:760;line-height:1.3;}
+    .td-priority .status {font-size:.74rem;font-weight:700;color:#f5b963;letter-spacing:.025em;overflow-wrap:anywhere;}
+    .td-priority .status.blocked {color:#fb91a2;}
+    .td-priority .status.clear {color:#35d8c3;}
+    .td-priority .levels {font-size:.8rem;color:var(--td-muted);line-height:1.65;margin-top:.4rem;font-variant-numeric:tabular-nums;}
+    @media(max-width:760px) {
+      .stApp .block-container {padding:2.6rem .7rem 2rem;}
+      .stApp h1 {font-size:1.7rem;}
+      .stApp h2 {font-size:1.35rem;}
+      .stApp h3 {font-size:1.12rem;}
+      .stApp .st-key-ops_section [role="radiogroup"] {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;}
+      .stApp .st-key-ops_section [role="radiogroup"] label {padding:.45rem .35rem;min-width:0;}
+      .td-kpi-grid {grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;}
+      .td-kpi {padding:.65rem .7rem;}
+      .td-kpi-value {font-size:1.25rem;}
+      .td-priority {min-height:0;}
+      .stApp [data-testid="stMetric"] {min-height:84px;padding:.7rem;}
+      .stApp [data-testid="stMetricValue"] {font-size:1.3rem;}
     }
     </style>""", unsafe_allow_html=True)
 
 
 def _plot(fig, key: str, height: int = 360) -> None:
     fig.update_layout(
-        height=height, template="plotly_white", paper_bgcolor="rgba(0,0,0,0)",
-        plot_bgcolor="rgba(0,0,0,0)", font={"color": "#14221f"},
+        height=height, template="plotly_dark", paper_bgcolor="rgba(0,0,0,0)",
+        plot_bgcolor="rgba(0,0,0,0)", font={"color": "#e7edf7"},
         margin={"l": 10, "r": 15, "t": 25, "b": 15},
         legend={"orientation": "h", "y": 1.1, "x": 0},
         colorway=COLORS, hovermode="x unified",
     )
     fig.update_xaxes(showgrid=False)
-    fig.update_yaxes(gridcolor="#e7ece7", zerolinecolor="#c6d0c9")
+    fig.update_yaxes(gridcolor="#29364b", zerolinecolor="#49586f")
     st.plotly_chart(fig, width="stretch", key=key, config={"displaylogo": False})
 
 
@@ -432,7 +428,7 @@ def _overview(data: dict, filtered: pd.DataFrame, score: str, return_col: str) -
             ))
             bar.update_layout(
                 title="Intensità tecnica dei leader selezionati (non rendimento atteso)",
-                xaxis=dict(range=[0,105],title="Technical score",gridcolor="#e6edf3"),
+                xaxis=dict(range=[0,105],title="Technical score",gridcolor="#29364b"),
                 yaxis=dict(title=""),height=300,
                 margin=dict(l=5,r=20,t=45,b=25),
             )
