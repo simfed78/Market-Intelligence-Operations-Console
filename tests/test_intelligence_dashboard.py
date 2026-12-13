@@ -43,6 +43,8 @@ def launch(monkeypatch,model,*,cards=False):
     monkeypatch.setattr(fineco_ui,'_published_research',lambda:None)
     monkeypatch.setattr(etoro_ui,'_read_private_upload',lambda:None)
     monkeypatch.setattr(etoro_ui,'_published_research',lambda:None)
+    from app import operational_workspace as ops
+    monkeypatch.setattr(ops, '_automatic_snapshot', lambda: {'origin':'MISSING'})
     app=AppTest.from_string('from app.intelligence_dashboard import main\nmain()',default_timeout=25)
     app.session_state['top_opportunities_compact']=cards
     return app.run()
@@ -273,3 +275,26 @@ def test_full_legacy_overview_remains_in_research(monkeypatch, dashboard_model):
     app = launch(monkeypatch, dashboard_model)
     navigate(app, "Ricerca", "Overview")
     assert app.selectbox(key="ops_research").value == "Overview"
+
+
+def test_spx_auto_snapshot_and_last_good_session(monkeypatch, dashboard_model):
+    from app import operational_workspace as ops
+    from datetime import datetime, timedelta, timezone
+    from zoneinfo import ZoneInfo
+    now = datetime.now(timezone.utc)
+    acquired = (now - timedelta(minutes=5)).isoformat()
+    session = (now.astimezone(ZoneInfo("America/New_York")).date()
+               - timedelta(days=1)).isoformat()
+    snapshot = {"session":session, "source":"Synthetic test", "available":None,
+                "acquired":acquired, "quality":"UNVERIFIED",
+                "levels":[{"Livello":"DEM HIGH","SPX":6000,"Gruppo":"Daily"},
+                          {"Livello":"DEM LOW","SPX":5800,"Gruppo":"Daily"}]}
+    app = launch(monkeypatch, dashboard_model)
+    monkeypatch.setattr(ops,"_automatic_snapshot",lambda:{"origin":"LOCAL","map":snapshot})
+    navigate(app,"SPX intraday")
+    assert any("Sincronizzazione automatica LOCAL" in x.value for x in app.caption)
+    assert app.session_state["ops_spx_last_auto"] == snapshot
+    monkeypatch.setattr(ops,"_automatic_snapshot",lambda:{"origin":"MISSING"})
+    app.run();check(app)
+    assert any("Ultimo snapshot automatico in sessione" in x.value for x in app.caption)
+    assert any("Mappa storica o non certificata" in x.value for x in app.warning)
