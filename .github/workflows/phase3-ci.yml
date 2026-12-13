@@ -68,3 +68,34 @@ jobs:
                     "monthly_observations",len(lines)-1)
               assert len(lines)>=17 and 0<=age<=75
           PY
+  studio-layout:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install existing project dependencies and browser
+        run: |
+          python -m pip install -r requirements.txt
+          python -m pip install playwright==1.56.0
+          python -m playwright install --with-deps chromium
+      - name: Render actual dashboard with test fixtures
+        env:
+          TRADING_DESK_PUBLIC: "1"
+        run: |
+          python -m streamlit run scripts/studio_fixture_app.py --server.headless true --server.port 8502 >/tmp/studio.log 2>&1 &
+          trap 'kill $! 2>/dev/null || true' EXIT
+          for i in {1..20}; do
+            if curl -fsS http://localhost:8502/_stcore/health; then break; fi
+            sleep 1
+          done
+          python scripts/verify_studio_layout.py || { cat /tmp/studio.log; exit 1; }
+      - name: Save actual desktop and phone screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: studio-layout-screenshots
+          path: artifacts/studio-layout/
