@@ -1,5 +1,7 @@
+from datetime import datetime, timezone
+
 import pytest
-from app.operational_workspace import map_levels, route_workspace
+from app.operational_workspace import action_label, map_levels, map_readiness, route_workspace
 
 
 def test_navigation_migration():
@@ -36,3 +38,40 @@ def test_map_preserves_source_and_quality_and_excludes_placeholders():
 def test_missing_map_is_not_invented():
     with pytest.raises(ValueError):
         map_levels([])
+
+
+def test_action_cannot_claim_model_clearance_without_risk_pass():
+    assert action_label({"action": "BUY NOW", "risk": {"state": "BLOCK"}}) == "NON OPERARE"
+    assert action_label({"action": "BUY NOW"}) == "NON OPERARE"
+    assert action_label({"action": "WAIT", "risk": {"state": "BLOCK"}}) == "ATTENDERE"
+    assert action_label({"action": "BUY NOW", "risk": {"state": "PASS"}}) == "CONDIZIONI MODELLO SUPERATE"
+    assert action_label({}) == "NON OPERARE"
+
+
+def test_map_readiness_never_promotes_historical_future_or_unverified_data():
+    now = datetime(2026, 12, 11, 15, 0, tzinfo=timezone.utc)
+    snapshot = {
+        "session": "2026-12-11", "quality": "VALID",
+        "available": "2026-12-11T13:00:00Z",
+        "acquired": "2026-12-11T13:15:00Z",
+    }
+    assert map_readiness(snapshot, now=now) == "SESSION_REFERENCE"
+    assert map_readiness({**snapshot, "session": "2026-12-10"}, now=now) == "HISTORICAL"
+    assert map_readiness({**snapshot, "session": "2026-12-14"}, now=now) == "FUTURE"
+    assert map_readiness({**snapshot, "acquired": "2026-12-11T16:00:00Z"}, now=now) == "FUTURE"
+    assert map_readiness({**snapshot, "quality": "UNVERIFIED"}, now=now) == "UNQUALIFIED"
+    assert map_readiness({**snapshot, "available": None}, now=now) == "UNQUALIFIED"
+    assert map_readiness({**snapshot, "available": "2026-12-11T13:00:00"}, now=now) == "UNQUALIFIED"
+    assert map_readiness({**snapshot, "available": "2026-12-11T13:30:00Z"}, now=now) == "UNQUALIFIED"
+
+
+def test_map_readiness_weekend_never_claims_current_reference():
+    now = datetime(2026, 12, 13, 16, 0, tzinfo=timezone.utc)
+    snapshot = {
+        "session": "2026-12-13", "quality": "VALID",
+        "available": "2026-12-13T10:00:00Z",
+        "acquired": "2026-12-13T10:15:00Z",
+    }
+    assert map_readiness(snapshot, now=now) == "HISTORICAL"
+    with pytest.raises(ValueError):
+        map_readiness(snapshot, now=datetime(2026, 12, 13, 16, 0))
