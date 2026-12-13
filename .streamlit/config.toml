@@ -4,7 +4,8 @@ runOnSave = true
 
 [theme]
 base = "dark"
-primaryColor = "#35d8c3"
-backgroundColor = "#0d1220"
-secondaryBackgroundColor = "#151d2e"
-textColor = "#e7edf7"
+font = "sans serif"
+primaryColor = "#9c77f5"
+backgroundColor = "#0b0b10"
+secondaryBackgroundColor = "#1a1a23"
+textColor = "#f2f1f8"
