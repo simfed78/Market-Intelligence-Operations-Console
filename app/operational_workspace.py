@@ -299,6 +299,9 @@ def compact_spx():
                 origin = "Ultimo snapshot automatico in sessione · aggiornamento non riuscito"
     except (ValueError,TypeError,KeyError,AttributeError,sqlite3.Error,OverflowError) as exc:
         st.error(f"Mappa rifiutata: {exc}")
+        if upload is None and st.session_state.get("ops_spx_last_auto"):
+            m = st.session_state["ops_spx_last_auto"]
+            origin = "Ultimo snapshot automatico in sessione · aggiornamento non riuscito"
     if m is None:
         st.info("Nessuna mappa automatica disponibile. Il feed richiede un export approvato; nessun livello inventato.")
     else:
