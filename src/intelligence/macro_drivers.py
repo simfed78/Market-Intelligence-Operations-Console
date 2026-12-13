@@ -70,10 +70,10 @@ def macro_drivers(macro, *, as_of=None):
             state, meaning, value = "MISSING", "No qualified observation", None
         elif not fresh:
             state, meaning, value = "STALE", "Outside observation freshness window", None
-        elif code in CREDIT and (value is None or row.get("status") == "ARCHIVED_METADATA"):
+        elif code in CREDIT:
             state, meaning, value = "METADATA_ONLY", "Source acquired; level not republished", None
-        elif value is None:
-            state, meaning = "METADATA_ONLY", "Numeric observation unavailable"
+        elif value is None or row.get("status") == "ARCHIVED_METADATA":
+            state, meaning, value = "METADATA_ONLY", "Numeric observation unavailable", None
         else:
             state = "OBSERVED"
             if code == "DFII10":
@@ -90,7 +90,7 @@ def macro_drivers(macro, *, as_of=None):
             else:
                 meaning = "Published index level; growth/inflation requires calendar comparisons"
         result.append(dict(series=code, name=name, unit=unit, state=state,
-                           value=value, observed_at=observed, source=row.get("source"),
+                           value=value, observed_at=observed, retrieved_at=row.get("retrieved_at"), source=row.get("source"),
                            attribution=row.get("source_attribution"),
                            source_url=row.get("source_url"), meaning=meaning))
     return {"drivers": result,
