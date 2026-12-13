@@ -1,0 +1,324 @@
+"""Compact decision-first UI. No changes to ranking, risk policy or order execution."""
+from __future__ import annotations
+
+from datetime import datetime, timezone
+import json
+from html import escape
+import math
+import sqlite3
+from zoneinfo import ZoneInfo
+import pandas as pd
+import streamlit as st
+
+from src.intelligence.opportunities import top10
+from src.intelligence.decision_cards import decision_summary
+from src.intelligence.phase3_committee import ranked_decisions
+from src.intelligence.macro_drivers import macro_drivers
+from src.intelligence.historical_warehouse import store
+from app.phase3_cockpit import _jane_street_lab, _decision_journal_lab
+from app.etoro_workspace import etoro_workspace
+
+SECTIONS = ["Mercati", "SPX intraday", "Portafogli", "Ricerca"]
+
+def route_workspace(value):
+    if value in SECTIONS:
+        return value
+    if value == "Overview":
+        return "Mercati"
+    if value in ("eToro · Piano operativo", "Fineco · Piano operativo"):
+        return "Portafogli" if value.startswith("eToro") else "Ricerca"
+    if value == "Jane Street · Expected Value":
+        return "SPX intraday"
+    return "Ricerca"
+
+def number(value):
+    try:
+        x = float(value)
+        return f"{x:,.2f}" if math.isfinite(x) else "—"
+    except (ValueError, TypeError):
+        return "—"
+
+ACTION_LABELS = {
+    "WAIT": "ATTENDERE", "AVOID": "EVITARE", "NO TRADE": "NON OPERARE",
+    "BUY NOW": "CONDIZIONI MODELLO SUPERATE",
+}
+
+
+def action_label(decision):
+    """Research labels only; an inconsistent or missing risk gate fails closed."""
+    action = decision.get("action")
+    if action == "BUY NOW" and (decision.get("risk") or {}).get("state") != "PASS":
+        return "NON OPERARE"
+    return ACTION_LABELS.get(action, "NON OPERARE")
+
+
+def _kpi_card(label, value, note, tone="info"):
+    tone = tone if tone in {"good", "warn", "info"} else "info"
+    return (f'<div class="td-kpi {tone}"><div class="td-kpi-label">{escape(str(label))}</div>'
+            f'<div class="td-kpi-value">{escape(str(value))}</div>'
+            f'<div class="td-kpi-note">{escape(str(note))}</div></div>')
+
+
+def _market_kpis(data, evidence, candidates):
+    metrics = data.get("metrics")
+    count = len(metrics) if isinstance(metrics, pd.DataFrame) else 0
+    valid = (int(metrics["price_status"].eq("VALID").sum())
+             if count and "price_status" in metrics.columns else 0)
+    macro = data.get("macro") or {}
+    return '<div class="td-kpi-grid">' + "".join([
+        _kpi_card("PREZZI VALIDATI", f"{valid}/{count}" if count else "—",
+                  "Copertura dell'universo", "good" if count and valid == count else "warn"),
+        _kpi_card("MACRO NUMERICO", f"{evidence['numeric']}/{evidence['total']}",
+                  "Valori freschi", "good" if evidence["numeric"] == evidence["total"] else "warn"),
+        _kpi_card("CANDIDATI", len(candidates), "Ranking nel filtro · max 10"),
+        _kpi_card("STATO MACRO", macro.get("status") or "MISSING",
+                  "Contesto, non segnale", "good" if macro.get("status") == "VALID" else "warn"),
+    ]) + '</div>'
+
+
+def _priority_card(row, decision):
+    risk = (decision.get("risk") or {}).get("state", "MISSING")
+    label = action_label(decision)
+    tone = "blocked" if risk != "PASS" else "clear" if decision.get("action") == "BUY NOW" else ""
+    return (f'<div class="td-priority"><div class="ticker">{escape(str(row["symbol"]))}</div>'
+            f'<div class="status {tone}">{escape(label)} · Risk Officer: {escape(str(risk))}</div>'
+            f'<div class="levels">Chiusura {escape(number(decision.get("price")))} '
+            f'{escape(str(row.get("currency") or ""))}<br>'
+            f'Conferma &gt; {escape(number(decision.get("entry_threshold")))}<br>'
+            f'Invalidazione &lt; {escape(number(decision.get("invalidation")))}</div></div>')
+
+
+def compact_market(data, ranked, open_asset):
+    macro = data.get("macro") or {}
+    st.subheader("Contesto di mercato")
+    st.write(f"**{macro.get('label') or 'Non disponibile'}** · {macro.get('status') or 'MISSING'}")
+    evidence = macro_drivers(macro)
+    candidates = top10(ranked) if not ranked.empty else ranked
+    st.markdown(_market_kpis(data, evidence, candidates), unsafe_allow_html=True)
+    st.caption(f"Macro: {evidence['numeric']}/{evidence['total']} valori freschi · "
+               f"{evidence['metadata_only']} solo metadati · "
+               f"{evidence['stale']} obsoleti · {evidence['missing']} mancanti.")
+    with st.expander("Evidenza macro e fonti"):
+        st.write(str(macro.get("reason") or "Contesto non qualificato."))
+        for item in evidence["drivers"]:
+            value = (f"{number(item['value'])} {item['unit']}"
+                     if item["state"] == "OBSERVED" else "—")
+            st.write(f"**{item['name']}**: {value} · {item['state']}")
+            st.caption(f"Osservato: {item['observed_at'] or '—'} · "
+                       f"Fonte: {item['attribution'] or item['source'] or '—'}")
+            if item.get("source_url"):
+                st.markdown(f"[Serie ufficiale]({item['source_url']})")
+        st.caption("Contesto descrittivo: nessuna autorizzazione di ingresso.")
+    st.subheader("Opportunità da monitorare")
+    st.caption("Ranking tecnico, non rendimento atteso. Nessun ingresso autorizzato dalla sola graduatoria.")
+    if ranked.empty:
+        st.info("Nessuna opportunità disponibile.")
+        return
+    if candidates.empty:
+        st.info("Nessun candidato supera i filtri di qualità.")
+        return
+    decisions = {d["symbol"]: d for d in ranked_decisions(candidates, macro, limit=10)}
+    st.markdown("**Tre priorità di ricerca · non ordini**")
+    priority_rows = candidates.head(3).to_dict("records")
+    for col, row in zip(st.columns(len(priority_rows)), priority_rows):
+        with col:
+            st.markdown(_priority_card(row, decisions.get(row["symbol"], {})),
+                        unsafe_allow_html=True)
+    count = st.radio("Mostra", [5, 10], index=0, horizontal=True,
+                     key="ops_count", label_visibility="collapsed")
+    rows = candidates.head(count).to_dict("records")
+    table = []
+    for row in rows:
+        d = decisions.get(row["symbol"], {})
+        table.append({"Strumento": row["symbol"],
+                      "Azione": action_label(d),
+                      "Prezzo": number(d.get("price")),
+                      "Conferma >": number(d.get("entry_threshold")),
+                      "Invalidazione <": number(d.get("invalidation")),
+                      "Rischio": d.get("risk", {}).get("state", "MISSING")})
+    st.dataframe(pd.DataFrame(table), hide_index=True, width="stretch")
+    st.caption("Prezzi di fine seduta. Conferma e invalidazione sono riferimenti tecnici a 20 sedute, non ordini o stop. EV non validato.")
+    with st.expander("Dettaglio opportunità · motivazione, grafici e fonti"):
+        for row in candidates.head(count).to_dict("records"):
+            symbol = row["symbol"]
+            d = decisions.get(symbol, {})
+            action = action_label(d)
+            with st.container(border=True):
+                left, right = st.columns([3, 2])
+                left.markdown(f"**{symbol} · {row.get('name') or ''}**")
+                right.markdown(f"**{action}**")
+                st.caption(f"Chiusura {number(d.get('price'))} {row.get('currency') or ''} · seduta {row.get('observed_at') or '—'}")
+                details = decision_summary(row)
+                st.write("**Interessante perché:** " + str(row.get("rationale") or "Tesi non disponibile"))
+                if d.get("entry_threshold") is not None or d.get("invalidation") is not None:
+                    st.caption(f"Resistenza 20 sedute {number(d.get('entry_threshold'))} · supporto 20 sedute {number(d.get('invalidation'))} (non ordini/stop)")
+                with st.expander("Conferme, blocchi e fonti"):
+                    st.write("**Da considerare se:** " + details["confirmation"])
+                    st.write("**Tesi da riesaminare se:** " + details["invalidation"])
+                    st.write("Risk Officer: " + str((d.get("risk") or {}).get("state", "MISSING")))
+                    st.caption("Target, rapporto rendimento/rischio ed EV non disponibili "
+                               "senza un setup validato. Nessuna dimensione operativa proposta.")
+                    for reason in d.get("risk", {}).get("blockers", []):
+                        st.caption(reason)
+                    for engine, assessment in d.get("engines", {}).items():
+                        st.caption(f"{engine} · {assessment['state']} · {assessment['thesis']}")
+                    st.caption(f"Fonte: {row.get('source') or '—'} · acquisizione: {row.get('retrieved_at') or row.get('updated_at') or '—'}")
+                st.button("Apri grafico e livelli", key=f"ops_asset_{symbol}", on_click=open_asset, args=(symbol,))
+    early = (ranked[ranked.early_opportunity.eq(True) & ranked.signal_state.ne("BLOCKED")]
+             if {"early_opportunity", "signal_state"}.issubset(ranked.columns)
+             else ranked.iloc[0:0])
+    if not early.empty:
+        with st.expander("Possibili rotazioni in anticipo"):
+            cols = [c for c in ("symbol","name","rvol_20","rs_improvement","observed_at") if c in early]
+            st.dataframe(early[cols].head(5), hide_index=True)
+            st.caption("Segnali descrittivi di volume e forza relativa, non flussi netti o ingressi validati.")
+
+def map_levels(records):
+    """Use only the latest archive map, with quality and session metadata visible."""
+    if not isinstance(records, list):
+        raise ValueError("Atteso un array JSON di record warehouse.")
+    with sqlite3.connect(":memory:") as db:
+        store(db, records)
+        rows = db.execute("""SELECT source,observed_at,available_at,acquired_at,quality,payload
+                         FROM observations WHERE instrument='SPX' AND series='PREMARKET_MAP'
+                         ORDER BY observed_at DESC, acquired_at DESC LIMIT 1""").fetchone()
+    if not rows:
+        raise ValueError("Nessuna mappa SPX presente nel file.")
+    source, observed, available, acquired, quality, raw = rows
+    payload = json.loads(raw)
+    session = payload.get("session_date")
+    if not isinstance(session, str):
+        raise ValueError("Data della seduta mancante.")
+    datetime.strptime(session, "%Y-%m-%d")
+    values = []
+    for level in payload.get("levels", []):
+        if not isinstance(level, dict) or level.get("enabled") is not True:
+            continue
+        v = level.get("value")
+        label = level.get("label")
+        if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) or v <= 0 or not isinstance(label, str):
+            continue
+        values.append({"Livello":label,"SPX":v,"Gruppo":str(level.get("group") or "Altro")})
+    return {"session":session,"source":source,"available":available,"acquired":acquired,"quality":quality,"levels":values}
+
+def map_readiness(snapshot, *, now=None):
+    """Classify archive visibility, never market-open status or trade permission."""
+    now = now or datetime.now(timezone.utc)
+    if not isinstance(now, datetime) or now.utcoffset() is None:
+        raise ValueError("Evaluation time must have a timezone")
+    try:
+        session = datetime.strptime(snapshot["session"], "%Y-%m-%d").date()
+        acquired = datetime.fromisoformat(snapshot["acquired"].replace("Z", "+00:00"))
+        if acquired.utcoffset() is None:
+            return "UNQUALIFIED"
+        today = now.astimezone(ZoneInfo("America/New_York")).date()
+        if session > today or acquired > now:
+            return "FUTURE"
+        available = snapshot.get("available")
+        if available:
+            available = datetime.fromisoformat(available.replace("Z", "+00:00"))
+            if available.utcoffset() is None or available > acquired:
+                return "UNQUALIFIED"
+            if available > now:
+                return "FUTURE"
+        if snapshot.get("quality") != "VALID" or not available:
+            return "UNQUALIFIED"
+        if session != today or today.weekday() >= 5:
+            return "HISTORICAL"
+        return "SESSION_REFERENCE"
+    except (KeyError, ValueError, TypeError, AttributeError):
+        return "UNQUALIFIED"
+
+
+def spx_scenarios(levels):
+    """Conditional research hypotheses; no live signal or calibrated probability."""
+    values = {}
+    for row in levels:
+        label = row["Livello"].upper()
+        if label in ("DEM HIGH", "DEM LOW"):
+            values.setdefault(label, set()).add(row["SPX"])
+    if any(len(values.get(k, set())) != 1 for k in ("DEM HIGH", "DEM LOW")):
+        return []
+    hi, lo = next(iter(values["DEM HIGH"])), next(iter(values["DEM LOW"]))
+    if hi <= lo:
+        return []
+    return [
+        {"Setup":"Rejection high", "Direzione":"SHORT", "Conferma (ipot.)":f"5m torna sotto {hi:,.2f} dopo il breach", "Invalidazione":f"5m torna sopra {hi:,.2f}", "Riferimento target":f"Mid DEM {(hi+lo)/2:,.2f}"},
+        {"Setup":"Rejection low", "Direzione":"LONG", "Conferma (ipot.)":f"5m torna sopra {lo:,.2f} dopo il breach", "Invalidazione":f"5m torna sotto {lo:,.2f}", "Riferimento target":f"Mid DEM {(hi+lo)/2:,.2f}"},
+        {"Setup":"Breakout high", "Direzione":"LONG", "Conferma (ipot.)":f"5m chiude sopra {hi:,.2f}", "Invalidazione":f"5m rientra sotto {hi:,.2f}", "Riferimento target":"Non validato"},
+        {"Setup":"Breakout low", "Direzione":"SHORT", "Conferma (ipot.)":f"5m chiude sotto {lo:,.2f}", "Invalidazione":f"5m rientra sopra {lo:,.2f}", "Riferimento target":"Non validato"},
+    ]
+
+
+def compact_spx():
+    st.subheader("SPX · Mappa e decisione")
+    st.caption("Stato: WAIT · nessun feed intraday collegato e nessun edge certificato.")
+    upload = st.file_uploader("Carica snapshot della Pre-Market Map (JSON)",type=["json"],key="ops_spx_map",
+                              help="File warehouse esportato dall'archivio privato; nessun dato broker.")
+    if upload is None:
+        st.info("Mappa non caricata. Nessun livello corrente verificato.")
+    else:
+        try:
+            if upload.size > 5 * 1024 * 1024:
+                raise ValueError("File oltre 5 MB.")
+            m = map_levels(json.loads(upload.getvalue().decode("utf-8-sig")))
+            readiness = map_readiness(m)
+            st.caption(f"Seduta {m['session']} · {m['quality']} · {readiness} · "
+                       f"fonte {m['source']} · acquisizione {m['acquired']} · "
+                       f"disponibile da {m['available'] or '—'}")
+            if readiness == "FUTURE":
+                raise ValueError("Snapshot futuro rispetto all'ora di valutazione.")
+            if readiness != "SESSION_REFERENCE":
+                st.warning("Mappa storica o non certificata: consultazione soltanto, nessun segnale attuale validato.")
+            else:
+                st.caption("Riferimento della stessa data USA; apertura della borsa e prezzo live non verificati.")
+            frame = pd.DataFrame(m["levels"])
+            if frame.empty:
+                st.info("Nessun livello attivo disponibile.")
+            else:
+                focus = frame[frame["Gruppo"].isin(["Daily","0DTE","Full chain"])]
+                higher = frame[~frame["Gruppo"].isin(["Daily","0DTE","Full chain"])]
+                st.markdown("**Livelli della seduta · DEM, 0DTE e full chain**")
+                if not focus.empty:
+                    st.dataframe(focus, hide_index=True, column_config={"SPX":st.column_config.NumberColumn(format="%.2f")})
+                else:
+                    st.info("Livelli della seduta non disponibili.")
+                if not focus["Livello"].str.contains("0DTE Call Wall",case=False,regex=False).any():
+                    st.caption("0DTE Call Wall: non disponibile nello snapshot.")
+                if not focus["Livello"].str.contains("0DTE Put Support",case=False,regex=False).any():
+                    st.caption("0DTE Put Support: non disponibile nello snapshot.")
+                with st.expander("Expected Moves W/M/Q/Y, collar JPM e altri livelli"):
+                    if not higher.empty:
+                        st.dataframe(higher, hide_index=True, column_config={"SPX":st.column_config.NumberColumn(format="%.2f")})
+                    else:
+                        st.info("Livelli superiori non disponibili.")
+                st.caption("Livelli SPX, non quotazioni CFD/ES; verificare il basis sullo strumento negoziato.")
+                plans = spx_scenarios(m["levels"])
+                if plans:
+                    with st.expander("Scenari condizionati · non segnali di ingresso",
+                                     expanded=readiness == "SESSION_REFERENCE"):
+                        st.dataframe(pd.DataFrame(plans), hide_index=True, width="stretch")
+                        st.caption("Ipotesi 5 minuti da verificare; nessun monitoraggio live, stop eseguibile "
+                                   "o probabilità calibrata. Su mappe non certificate o storiche gli scenari "
+                                   "sono solo illustrativi.")
+        except (ValueError, TypeError, KeyError, AttributeError, sqlite3.Error, OverflowError) as exc:
+            st.error(f"Mappa rifiutata: {exc}")
+    with st.expander("Valuta la scommessa · Expected Value", expanded=False):
+        _jane_street_lab()
+    with st.expander("Registra e rivedi la decisione"):
+        _decision_journal_lab()
+
+def compact_portfolios(data):
+    broker = st.radio("Conto", ["eToro", "Scalable Capital"], horizontal=True, key="ops_broker")
+    if broker == "eToro":
+        etoro_workspace(data)
+        return
+    st.subheader("Scalable Capital · PAC")
+    st.info("Nessun collegamento live a Scalable nella dashboard. I valori qui sotto sono inseriti manualmente e restano nella sessione.")
+    a,b = st.columns(2)
+    cash = a.number_input("Liquidità disponibile (€)",min_value=0.0,value=None,key="ops_scalable_cash")
+    budget = b.number_input("Budget PAC confermato (€)",min_value=0.0,value=None,key="ops_scalable_budget")
+    if cash is not None and budget is not None:
+        st.metric("Massimo budget compatibile con la liquidità",f"€ {min(cash,budget):,.2f}")
+        st.caption("Tetto aritmetico, non allocazione consigliata; riserva di emergenza e posizioni da verificare separatamente.")
+    st.caption("Consulta Mercati per il contesto; nessun acquisto suggerito senza posizioni e strumenti negoziabili verificati.")

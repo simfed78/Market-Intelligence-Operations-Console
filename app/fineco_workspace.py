@@ -162,10 +162,10 @@ def fineco_workspace(data: dict) -> None:
                 title="Distribuzione del budget confermato",
                 height=340,margin=dict(l=8,r=8,t=45,b=0),
                 legend=dict(orientation="h",y=-.18,x=0,font=dict(size=11)),
-                font=dict(color="#173248"),
+                template="plotly_dark",font=dict(color="#e7edf7"),
                 paper_bgcolor="rgba(0,0,0,0)",
                 annotations=[dict(x=.5,y=.5,text="EUR",showarrow=False,
-                                  font=dict(size=17,color="#087f7c"))],
+                                  font=dict(size=17,color="#35d8c3"))],
             )
             st.plotly_chart(fig,width="stretch",key="fineco_budget_allocation",
                             config={"displaylogo":False})
