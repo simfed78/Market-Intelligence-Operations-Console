@@ -62,39 +62,70 @@ def _kpi_card(label, value, note, tone="info"):
             f'<div class="td-kpi-note">{escape(str(note))}</div></div>')
 
 
+def _score_bars(candidates):
+    """Chart actual technical scores on a fixed 0–100 scale, not returns."""
+    colors = {"Azioni":"#ac8aff","Obbligazioni":"#55d8bb",
+              "Commodities":"#efbd75","Forex":"#68b8f5"}
+    rows = []
+    for row in candidates.head(6).to_dict("records"):
+        try:
+            score = float(row.get("technical_score"))
+        except (ValueError,TypeError):
+            continue
+        if not math.isfinite(score) or not 0 <= score <= 100:
+            continue
+        color = colors.get(row.get("asset_class"), "#b7a9cf")
+        symbol = escape(str(row.get("symbol") or "—"))
+        rows.append(f'<div class="td-score-row"><span>{symbol}</span>'
+                    f'<div class="td-score-track"><div style="width:{score:.3f}%;background:{color}"></div></div>'
+                    f'<span class="td-score-number">{score:.1f}</span></div>')
+    return "".join(rows) or '<div class="td-empty">Score qualificati non disponibili</div>'
+
+
 def _market_kpis(data, evidence, candidates):
     metrics = data.get("metrics")
     count = len(metrics) if isinstance(metrics, pd.DataFrame) else 0
     valid = (int(metrics["price_status"].eq("VALID").sum())
              if count and "price_status" in metrics.columns else 0)
     macro = data.get("macro") or {}
-    return '<div class="td-kpi-grid">' + "".join([
-        _kpi_card("PREZZI VALIDATI", f"{valid}/{count}" if count else "—",
-                  "Copertura dell'universo", "good" if count and valid == count else "warn"),
-        _kpi_card("MACRO NUMERICO", f"{evidence['numeric']}/{evidence['total']}",
-                  "Valori freschi", "good" if evidence["numeric"] == evidence["total"] else "warn"),
-        _kpi_card("CANDIDATI", len(candidates), "Ranking nel filtro · max 10"),
-        _kpi_card("STATO MACRO", macro.get("status") or "MISSING",
-                  "Contesto, non segnale", "good" if macro.get("status") == "VALID" else "warn"),
-    ]) + '</div>'
+    label = escape(str(macro.get("label") or "Non disponibile"))
+    status = escape(str(macro.get("status") or "MISSING"))
+    coverage = valid / count * 100 if count else 0
+    return (
+        '<div class="td-market-surface"><section class="td-market-lead">'
+        '<div class="td-eyebrow">MARKET COVERAGE</div>'
+        f'<div class="td-lead-number">{valid if count else "—"}<span> / {count if count else "—"}</span></div>'
+        '<div class="td-lead-label">Prezzi qualificati</div>'
+        f'<div class="td-coverage-track"><div style="width:{coverage:.3f}%"></div></div>'
+        '<div class="td-regime"><div class="td-eyebrow">REGIME USA</div>'
+        f'<div class="td-regime-name">{label}</div><span class="td-context-status">{status}</span></div>'
+        '</section><section class="td-market-chart"><div class="td-chart-heading">'
+        '<div><div class="td-eyebrow">MARKET LEADERS</div><div class="td-chart-title">Forza tecnica</div></div>'
+        '<span class="td-chart-scale">0 — 100</span></div>'
+        + _score_bars(candidates) +
+        '<div class="td-market-mini">'
+        f'<div><span>Macro fresco</span><strong>{int(evidence["numeric"])}/{int(evidence["total"])}</strong></div>'
+        f'<div><span>Candidati nel ranking</span><strong>{len(candidates)}</strong></div>'
+        '</div></section></div>'
+    )
 
 
 def _priority_card(row, decision):
     risk = (decision.get("risk") or {}).get("state", "MISSING")
     label = action_label(decision)
     tone = "blocked" if risk != "PASS" else "clear" if decision.get("action") == "BUY NOW" else ""
-    return (f'<div class="td-priority"><div class="ticker">{escape(str(row["symbol"]))}</div>'
+    return (f'<div class="td-priority"><div class="td-priority-top"><div class="ticker">{escape(str(row["symbol"]))}</div>'
+            f'<span class="td-priority-asset">{escape(str(row.get("asset_class") or ""))}</span></div>'
+            f'<div class="td-priority-price">{escape(number(decision.get("price")))} '
+            f'<span>{escape(str(row.get("currency") or ""))}</span></div>'
             f'<div class="status {tone}">{escape(label)} · Risk Officer: {escape(str(risk))}</div>'
-            f'<div class="levels">Chiusura {escape(number(decision.get("price")))} '
-            f'{escape(str(row.get("currency") or ""))}<br>'
-            f'Conferma &gt; {escape(number(decision.get("entry_threshold")))}<br>'
-            f'Invalidazione &lt; {escape(number(decision.get("invalidation")))}</div></div>')
+            f'<div class="levels"><div>Conferma &gt; {escape(number(decision.get("entry_threshold")))}</div>'
+            f'<div>Invalidazione &lt; {escape(number(decision.get("invalidation")))}</div></div></div>')
 
 
 def compact_market(data, ranked, open_asset):
     macro = data.get("macro") or {}
     st.subheader("Contesto di mercato")
-    st.write(f"**{macro.get('label') or 'Non disponibile'}** · {macro.get('status') or 'MISSING'}")
     evidence = macro_drivers(macro)
     candidates = top10(ranked) if not ranked.empty else ranked
     st.markdown(_market_kpis(data, evidence, candidates), unsafe_allow_html=True)
@@ -123,10 +154,11 @@ def compact_market(data, ranked, open_asset):
     decisions = {d["symbol"]: d for d in ranked_decisions(candidates, macro, limit=10)}
     st.markdown("**Tre priorità di ricerca · non ordini**")
     priority_rows = candidates.head(3).to_dict("records")
-    for col, row in zip(st.columns(len(priority_rows)), priority_rows):
-        with col:
-            st.markdown(_priority_card(row, decisions.get(row["symbol"], {})),
-                        unsafe_allow_html=True)
+    with st.container(key="td_priorities"):
+        for col, row in zip(st.columns(len(priority_rows)), priority_rows):
+            with col:
+                st.markdown(_priority_card(row, decisions.get(row["symbol"], {})),
+                            unsafe_allow_html=True)
     count = st.radio("Mostra", [5, 10], index=0, horizontal=True,
                      key="ops_count", label_visibility="collapsed")
     rows = candidates.head(count).to_dict("records")
