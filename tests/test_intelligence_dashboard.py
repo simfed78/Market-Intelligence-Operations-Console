@@ -298,3 +298,20 @@ def test_spx_auto_snapshot_and_last_good_session(monkeypatch, dashboard_model):
     app.run();check(app)
     assert any("Ultimo snapshot automatico in sessione" in x.value for x in app.caption)
     assert any("Mappa storica o non certificata" in x.value for x in app.warning)
+
+
+def test_methodology_footer_is_single_collapsed_and_preserves_risk(monkeypatch, dashboard_model):
+    app = launch(monkeypatch, dashboard_model)
+    check(app)
+    def footer():
+        nodes = [node for node in app.get("expander") if node.label == "Note metodologiche e limiti"]
+        assert len(nodes) == 1
+        assert nodes[0].proto.expanded is False
+        return nodes[0]
+    footer()
+    assert any("Ranking tecnico, non rendimento atteso" in item.value for item in app.caption)
+    assert any("Risk Officer:" in item.value for item in app.markdown)
+    for section in ("SPX intraday", "Portafogli", "Ricerca", "Mercati"):
+        navigate(app, section)
+        footer()
+    assert any("RESEARCH_ONLY" in item.value for item in app.caption)
