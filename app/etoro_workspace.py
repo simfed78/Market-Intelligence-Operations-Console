@@ -15,11 +15,11 @@ from src.intelligence.etoro_planner import analyze_etoro, parse_private_snapshot
 from src.intelligence.fineco_planner import _validated_signal
 from app.fineco_workspace import _published_research
 
-DARK="#15283b"
-TEAL="#087f7c"
+DARK="#e7edf7"
+TEAL="#35d8c3"
 MINT="#0cad98"
 CORAL="#ef6b69"
-AMBER="#c58a32"
+AMBER="#f5b963"
 LIGHT="#edf3f8"
 
 
@@ -69,13 +69,13 @@ def _allocation_chart(categories):
     fig=go.Figure(go.Pie(
         labels=[r[0] for r in rows],values=[r[1] for r in rows],
         hole=.66,sort=False,
-        marker=dict(colors=[colors.get(r[0],DARK) for r in rows],
-                    line=dict(width=2,color="#fff")),
+        marker=dict(colors=[colors.get(r[0],"#93a4bd") for r in rows],
+                    line=dict(width=2,color="#151d2e")),
         textinfo="percent",textposition="outside",
         hovertemplate="%{label}: %{value:,.2f} USD (%{percent})<extra></extra>",
     ))
     fig.update_layout(
-        height=355,margin=dict(l=5,r=5,t=15,b=10),
+        template="plotly_dark",height=355,margin=dict(l=5,r=5,t=15,b=10),
         paper_bgcolor="rgba(0,0,0,0)",font=dict(color=DARK),
         showlegend=True,legend=dict(orientation="h",y=-.12,x=0,font=dict(size=11)),
         annotations=[dict(text="Mark-to-market",font=dict(size=12,color=DARK),
@@ -101,11 +101,11 @@ def _stress_chart(stress):
     ))
     ymax=max([abs(x["current_pnl"]) for x in stress]+[1])
     fig.update_layout(
-        height=335,barmode="group",paper_bgcolor="rgba(0,0,0,0)",
+        template="plotly_dark",height=335,barmode="group",paper_bgcolor="rgba(0,0,0,0)",
         plot_bgcolor="rgba(0,0,0,0)",font=dict(color=DARK),
         margin=dict(l=0,r=10,t=22,b=45),yaxis=dict(
             range=[0,ymax*1.2],title="Perdita aggiuntiva teorica (USD)",
-            gridcolor="#edf0f4",zeroline=False,
+            gridcolor="#29364b",zeroline=False,
         ),legend=dict(orientation="h",y=-.23,x=0),
     )
     fig.update_xaxes(showgrid=False)
