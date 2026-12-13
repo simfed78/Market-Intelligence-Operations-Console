@@ -113,22 +113,9 @@ def _stress_chart(stress):
 
 
 def etoro_workspace(data: dict) -> None:
-    st.markdown(
-        '<div class="td-section-kicker">BROKER WORKSPACE / RISK MANAGEMENT</div>',
-        unsafe_allow_html=True,
-    )
-    st.subheader("eToro · Piano operativo")
-    st.caption(
-        "Portafoglio REALE · contenimento rischio, ribilanciamento e recupero "
-        "disciplinato · **nessun nuovo versamento** · nessuna esecuzione automatica."
-    )
-    st.markdown(
-        '<div class="td-risk-banner"><b>Principio operativo</b> — '
-        'prima proteggere il capitale, poi valutare opportunità. '
-        'Non aumentare la leva per recuperare perdite.</div>',
-        unsafe_allow_html=True,
-    )
-    with st.expander("Come aggiornare il portafoglio eToro",expanded=True):
+    st.subheader("eToro · Rischio e posizioni")
+    st.caption("Snapshot del conto reale · nessun ordine automatico.")
+    with st.expander("Come aggiornare il portafoglio eToro",expanded=False):
         st.write(
             "La connessione eToro collegata a ChatGPT non è trasferibile "
             "automaticamente a Streamlit Cloud. Esporta da ChatGPT uno snapshot "
@@ -144,21 +131,7 @@ def etoro_workspace(data: dict) -> None:
         )
     snapshot=_read_private_upload()
     if snapshot is None:
-        st.info(
-            "Nessun account caricato. L'analisi eToro non mostra valori di "
-            "portafoglio finché non importi lo snapshot privato. "
-            "Fineco e dashboard pubblica continuano a funzionare."
-        )
-        st.markdown("**Una volta importato troverai:**")
-        cols=st.columns(3)
-        for c,label,desc in zip(cols,
-            ["Rischio netto e leva","Stress test SPX500","Lista azioni prioritarie"],
-            ["Esposizioni e concentrazioni","Scenari +2%, +5%, +10%",
-             "Ridurre, monitorare, attendere"]):
-            with c:
-                with st.container(border=True):
-                    st.markdown("**"+label+"**")
-                    st.caption(desc)
+        st.info("Carica lo snapshot del conto REALE per vedere esposizioni, leva e priorità. Nessun dato del conto è disponibile senza il file.")
         return
 
     reduce=st.slider(
@@ -192,46 +165,37 @@ def etoro_workspace(data: dict) -> None:
             "Concentrazione critica: il nozionale short SPX500 supera il patrimonio. "
             "Le oscillazioni dell'indice possono incidere rapidamente sull'equity."
         )
-    left,right=st.columns([1,1],gap="large")
-    with left:
-        st.markdown("#### Composizione del portafoglio")
-        st.plotly_chart(_allocation_chart(result["category_values"]),
-                        width="stretch",key="etoro_allocation_donut",
-                        config={"displaylogo":False})
-        st.caption(
-            "Valori correnti delle posizioni, non nozionali leveraged. "
-            "Le allocazioni mark-to-market non misurano da sole il rischio."
-        )
-    with right:
-        st.markdown("#### Shock avversi agli short")
-        st.plotly_chart(_stress_chart(result["stress"]),
-                        width="stretch",key="etoro_short_stress",
-                        config={"displaylogo":False})
-        st.caption(
-            "Effetto lineare sui soli short SPX500, a tassi invariati. "
-            "Esclude gap, costi overnight, altre posizioni e margin call."
-        )
-
-    st.markdown("### Azioni da valutare, in ordine di priorità")
-    for action in result["actions"]:
-        with st.container(border=True):
-            grade = action["severity"]
-            color = {
-                "CRITICA":"#e36b64","ALTA":"#e69b55",
-                "MEDIA":"#b3892d","OSSERVAZIONE":"#087f7c",
-            }.get(grade,"#087f7c")
-            st.markdown(
-                '<span style="display:inline-block;border-radius:999px;'
-                'padding:4px 10px;margin:0 0 6px;font-size:.72rem;'
-                'font-weight:800;letter-spacing:.07em;background:'
-                + color + '18;color:' + color + '">'
-                + grade + '</span>',unsafe_allow_html=True
+    st.markdown("### Priorità operative")
+    actions = [{"Priorità": a["priority"], "Strumento": a["instrument"],
+                "Azione da valutare": a["verb"], "Rischio": a["severity"],
+                "Condizione / verifica": a["checkpoint"]} for a in result["actions"]]
+    if actions:
+        st.dataframe(pd.DataFrame(actions), hide_index=True, width="stretch")
+        with st.expander("Motivazioni"):
+            for action in result["actions"]:
+                st.write(f"**{action['instrument']} · {action['verb']}** — {action['reason']}")
+    else:
+        st.info("Nessuna priorità disponibile.")
+    with st.expander("Composizione e stress test"):
+        left,right=st.columns([1,1],gap="large")
+        with left:
+            st.markdown("#### Composizione del portafoglio")
+            st.plotly_chart(_allocation_chart(result["category_values"]),
+                            width="stretch",key="etoro_allocation_donut",
+                            config={"displaylogo":False})
+            st.caption(
+                "Valori correnti delle posizioni, non nozionali leveraged. "
+                "Le allocazioni mark-to-market non misurano da sole il rischio."
             )
-            st.markdown(
-                f"**{action['priority']:02d}. {action['instrument']} — {action['verb']}**"
+        with right:
+            st.markdown("#### Shock avversi agli short")
+            st.plotly_chart(_stress_chart(result["stress"]),
+                            width="stretch",key="etoro_short_stress",
+                            config={"displaylogo":False})
+            st.caption(
+                "Effetto lineare sui soli short SPX500, a tassi invariati. "
+                "Esclude gap, costi overnight, altre posizioni e margin call."
             )
-            st.caption(action["reason"])
-            st.write(action["checkpoint"])
     st.markdown("### Esposizioni e posizioni")
     overview=pd.DataFrame(result["holdings"])
     if not overview.empty:
@@ -275,28 +239,6 @@ def etoro_workspace(data: dict) -> None:
     st.caption(
         "Ordini pendenti nello snapshot: "+str(result["pending_orders_count"])+
         " · Nessun ordine può essere inviato da questa dashboard."
-    )
-    st.markdown("### Radar multi-asset · contesto della settimana")
-    published=_published_research()
-    public_data=published if published is not None else data
-    ranked=(public_data.get("opportunities") or {}).get("3m")
-    context=[
-        ("Azionario globale",("VT","ACWI")),
-        ("Oro",("GLD","IAU")),
-        ("Commodities",("USO","DBC")),
-    ]
-    cards=st.columns(3)
-    for col,(label,symbols) in zip(cards,context):
-        signal=_validated_signal(ranked,symbols)
-        with col:
-            with st.container(border=True):
-                st.caption(label+" · trend 3 mesi")
-                st.markdown("**"+signal["state"]+"**")
-                st.caption(signal["reason"])
-    st.caption(
-        "Il radar classifica proxy quotati USA: serve per contestualizzare "
-        "le esposizioni, non autorizza l'apertura di CFD o posizioni a leva. "
-        "Il rischio di portafoglio prevale sempre sul ranking."
     )
     with st.expander("Metodologia e limiti"):
         for item in result["limitations"]:
