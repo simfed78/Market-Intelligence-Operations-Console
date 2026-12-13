@@ -75,3 +75,15 @@ def test_map_readiness_weekend_never_claims_current_reference():
     assert map_readiness(snapshot, now=now) == "HISTORICAL"
     with pytest.raises(ValueError):
         map_readiness(snapshot, now=datetime(2026, 12, 13, 16, 0))
+
+
+def test_terminal_cards_escape_external_text_and_never_promote_blocked_risk():
+    from app.operational_workspace import _kpi_card, _priority_card
+    kpi = _kpi_card("<script>", "2/8", "<img>", "unexpected")
+    assert "&lt;script&gt;" in kpi and "&lt;img&gt;" in kpi
+    assert "<script>" not in kpi and 'class="td-kpi info"' in kpi
+    card = _priority_card({"symbol": "<SPY>", "currency": "USD"},
+                          {"action": "BUY NOW", "risk": {"state": "BLOCK"}})
+    assert "&lt;SPY&gt;" in card and "NON OPERARE" in card
+    assert "CONDIZIONI MODELLO SUPERATE" not in card
+    assert "Conferma &gt; —" in card and "Invalidazione &lt; —" in card
