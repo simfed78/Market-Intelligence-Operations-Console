@@ -16,6 +16,7 @@ from src.intelligence.phase3_committee import ranked_decisions
 from src.intelligence.macro_drivers import macro_drivers
 from src.intelligence.historical_warehouse import store
 from src.intelligence.spx_map_feed import load_automatic, report_map
+from src.intelligence.spx_private_feed import fetch_encrypted, decrypt_report
 from app.phase3_cockpit import _jane_street_lab, _decision_journal_lab
 from app.etoro_workspace import etoro_workspace
 
@@ -259,6 +260,40 @@ def _automatic_snapshot():
     return load_automatic()
 
 
+@st.cache_data(ttl=300, show_spinner=False)
+def _encrypted_snapshot():
+    # Cache only ciphertext, never decrypted data or unlock keys.
+    return fetch_encrypted()
+
+
+def _lock_spx():
+    st.session_state.pop("ops_spx_unlock",None)
+    st.session_state.pop("ops_spx_private_last",None)
+    st.session_state.pop("ops_spx_unlock_fingerprint",None)
+
+
+def _personal_map(unlock):
+    if not unlock:
+        st.session_state.pop("ops_spx_private_last",None)
+        st.session_state.pop("ops_spx_unlock_fingerprint",None)
+        return None,None
+    import hashlib
+    fingerprint=hashlib.sha256(unlock.strip().encode()).hexdigest()
+    if st.session_state.get("ops_spx_unlock_fingerprint")!=fingerprint:
+        st.session_state.pop("ops_spx_private_last",None)
+        st.session_state["ops_spx_unlock_fingerprint"]=fingerprint
+    encrypted=_encrypted_snapshot()
+    if encrypted is None:
+        previous=st.session_state.get("ops_spx_private_last")
+        return previous,("Ultima mappa personale in sessione · feed non disponibile" if previous else None)
+    candidate=decrypt_report(encrypted,unlock)
+    previous=st.session_state.get("ops_spx_private_last")
+    key=lambda item:(item["session"],datetime.fromisoformat(item["acquired"].replace("Z","+00:00")))
+    if previous is None or key(candidate)>=key(previous):
+        st.session_state["ops_spx_private_last"]=candidate
+    return st.session_state["ops_spx_private_last"],"Sincronizzazione automatica personale · feed cifrato"
+
+
 def _decode_snapshot(document):
     if isinstance(document, list):
         return map_levels(document)
@@ -270,6 +305,12 @@ def compact_spx():
     st.caption("Stato: WAIT · nessun feed intraday collegato e nessun edge certificato.")
     if st.button("Aggiorna mappa SPX", key="ops_spx_reload"):
         _automatic_snapshot.clear()
+        _encrypted_snapshot.clear()
+    with st.expander("Mappa personale · anche UNVERIFIED", expanded=not bool(st.session_state.get("ops_spx_unlock"))):
+        unlock=st.text_input("Codice personale SPX",type="password",key="ops_spx_unlock",
+                             help="Sblocca il feed cifrato per questa sessione; non è una credenziale broker.")
+        st.button("Blocca mappa personale",key="ops_spx_lock",on_click=_lock_spx)
+        st.caption("I dati non verificati restano visibili con fonte e data. Nessun segnale certificato.")
     with st.expander("Caricamento manuale alternativo"):
         upload = st.file_uploader("Carica snapshot della Pre-Market Map (JSON)",type=["json"],key="ops_spx_map",
                                   help="Report o export warehouse; mai credenziali o dati broker.")
@@ -281,7 +322,11 @@ def compact_spx():
             m = _decode_snapshot(json.loads(upload.getvalue().decode("utf-8-sig")))
             origin = "Importazione manuale"
         else:
-            auto = _automatic_snapshot()
+            try:
+                m, origin = _personal_map(unlock)
+            except ValueError:
+                st.warning("Mappa personale non sbloccata: verifica il codice o aggiorna il feed.")
+            auto = _automatic_snapshot() if m is None else {}
             if auto.get("origin") in {"LOCAL","PUBLIC"}:
                 candidate = auto.get("map") or map_levels(auto["records"])
                 if map_readiness(candidate) != "FUTURE" and candidate.get("levels"):
@@ -303,7 +348,7 @@ def compact_spx():
             m = st.session_state["ops_spx_last_auto"]
             origin = "Ultimo snapshot automatico in sessione · aggiornamento non riuscito"
     if m is None:
-        st.info("Nessuna mappa automatica disponibile. Il feed richiede un export approvato; nessun livello inventato.")
+        st.info("Nessuna mappa disponibile in chiaro. Sblocca il feed personale oppure usa l'importazione manuale.")
     else:
         try:
             st.caption(origin)
@@ -337,6 +382,9 @@ def compact_spx():
                         st.dataframe(higher, hide_index=True, column_config={"SPX":st.column_config.NumberColumn(format="%.2f")})
                     else:
                         st.info("Livelli superiori non disponibili.")
+                if m.get("context"):
+                    with st.expander("Volatilità e gamma exposure · unità e date originali",expanded=True):
+                        st.dataframe(pd.DataFrame(m["context"]),hide_index=True)
                 st.caption("Livelli SPX, non quotazioni CFD/ES; verificare il basis sullo strumento negoziato.")
                 plans = spx_scenarios(m["levels"])
                 if plans:
