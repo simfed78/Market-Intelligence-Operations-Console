@@ -11,6 +11,7 @@ import json
 import math
 
 from src.intelligence.jane_street import committee_assessment
+from src.intelligence.macro_drivers import macro_drivers
 
 MODEL_VERSION = "phase3-committee-v2-jane-street"
 CORPORATE_KINDS = {"EQUITY", "STOCK"}
@@ -63,18 +64,35 @@ def assessment(engine, state, thesis, evidence=(), missing=(), confidence="UNAVA
             "confidence": confidence}
 
 
-def macro_engine(macro):
+def macro_engine(macro, now=None):
     macro = macro if isinstance(macro, dict) else {}
     label = str(macro.get("label") or "DATA UNAVAILABLE")
-    # Current FRED snapshot uses revised series; its historical publication
-    # vintages cannot support an independently validated entry decision.
+    report = macro_drivers(macro, as_of=now)
+    evidence = []
+    if macro.get("status") in ("DEGRADED", "VALID"):
+        evidence.append(label)
+        if macro.get("reason"):
+            evidence.append(str(macro["reason"]))
+    evidence.append(f"Fresh numerical indicators: {report['numeric']}/{report['total']}; "
+                    f"metadata only: {report['metadata_only']}; stale: {report['stale']}; "
+                    f"missing: {report['missing']}")
+    for driver in report["drivers"]:
+        if driver["state"] == "OBSERVED":
+            attribution = driver["attribution"] or driver["source"] or "Source unavailable"
+            evidence.append(f"{driver['series']}: {driver['value']:.3f} {driver['unit']} "
+                            f"({driver['observed_at']}; {attribution}). {driver['meaning']}")
+    missing = ["Qualified point-in-time macro vintages",
+               "Validated cross-asset transmission and policy/credit confirmation"]
+    missing.extend(f"{d['series']}: {d['state']}" for d in report["drivers"]
+                   if d["state"] != "OBSERVED")
+    # Keep the existing research-only action policy. Revised macro levels
+    # inform context but never vote CONSTRUCTIVE or authorize a trade.
     if macro.get("status") != "VALID":
         return assessment("Druckenmiller", "ABSTAIN",
                           "Macro regime is contextual, not an entry signal.",
-                          [label] if macro.get("status") == "DEGRADED" else [],
-                          ["Qualified point-in-time macro vintages", "Cross-asset policy/credit confirmation"])
-    return assessment("Druckenmiller", "WATCH", label,
-                      [str(macro.get("reason") or label)], confidence="CONTEXT_ONLY")
+                          evidence, missing, confidence="CONTEXT_ONLY" if report["numeric"] else "UNAVAILABLE")
+    return assessment("Druckenmiller", "WATCH", label, evidence, missing,
+                      confidence="CONTEXT_ONLY")
 
 
 def livermore_engine(row):
@@ -224,7 +242,7 @@ def evaluate(row, macro=None, portfolio=None, now=None):
         raise ValueError("Evaluation time must be timezone aware")
     row = dict(row)
     engines = {
-        "Druckenmiller": macro_engine(macro),
+        "Druckenmiller": macro_engine(macro, now=now),
         "Livermore": livermore_engine(row),
         "Burry": burry_engine(row, now),
         "Buffett": buffett_engine(row, now),

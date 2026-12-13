@@ -20,6 +20,7 @@ if str(PROJECT_ROOT) not in sys.path:
 from src.intelligence.service import load_dashboard
 from src.intelligence.store import Store
 from src.intelligence.hosted import start_public_refresh, public_status
+from src.intelligence.macro_drivers import macro_drivers
 from src.intelligence.opportunities import rank_opportunities, top10, MODEL_VERSION, WEIGHTS
 from src.intelligence.decision_cards import decision_summary
 from app.fineco_workspace import fineco_workspace
@@ -548,45 +549,35 @@ def _macro(data: dict, filtered: pd.DataFrame) -> None:
     st.write(str(macro.get("reason", "La classificazione richiede osservazioni macro verificabili e date di disponibilità.")))
     observations = _frame(macro.get("observations"))
     if not observations.empty:
-        known=int(observations.get("value",pd.Series(dtype=float)).notna().sum())
-        references=int(observations.get("status",pd.Series(dtype=str)).isin(
-            ["ARCHIVED_METADATA","DEGRADED"]).sum())
-        stale=int(observations.get("stale",pd.Series(dtype=bool)).eq(True).sum())
-        st.caption(f"Valori disponibili: {known}/{len(observations)} · "
-                   f"fonti o osservazioni verificate: {references}/{len(observations)} · "
-                   f"fuori soglia di freschezza: {stale}. "
-                   "Solo CPI e produzione industriale possono essere riportati come livelli "
-                   "nel feed pubblico; le serie originali sono consultabili tramite il link FRED.")
-        # Mobile-first: an 8-column grid is unusable on iPhone.
+        report = macro_drivers(macro)
+        st.caption(f"Valori numerici freschi: {report['numeric']}/{report['total']} · "
+                   f"solo metadati freschi: {report['metadata_only']} · "
+                   f"obsoleti: {report['stale']} · mancanti: {report['missing']}. "
+                   "Contesto descrittivo, non autorizzazione di ingresso.")
         with st.expander("Indicatori macro · schede leggibili su telefono", expanded=True):
-            for item in observations.to_dict("records"):
-                code=str(item.get("series") or "UNKNOWN")
-                name=str(item.get("name") or code)
-                status=str(item.get("status") or "MISSING")
-                value=item.get("value")
-                val=pd.to_numeric(pd.Series([value]),errors="coerce").iloc[0]
-                unit=str(item.get("unit") or "")
-                observed=item.get("observed_at") or "Non disponibile"
-                source=str(item.get("source") or "Non disponibile")
-                url=f"https://fred.stlouisfed.org/series/{code}" if code in {
-                    "CPIAUCSL","INDPRO","DGS10","DFII10","T10YIE",
-                    "BAMLH0A0HYM2","BAMLC0A0CM","NFCI"} else ""
+            for item in report["drivers"]:
+                code, state = item["series"], item["state"]
+                url = f"https://fred.stlouisfed.org/series/{code}"
                 with st.container(border=True):
-                    st.markdown(f"**{name}** · `{code}`")
-                    if pd.notna(val):
-                        st.markdown(f"**{float(val):,.3f} {unit}** · {status}")
+                    st.markdown(f"**{item['name']}** · `{code}`")
+                    if state == "OBSERVED":
+                        st.markdown(f"**{item['value']:,.3f} {item['unit']}** · {state}")
                     else:
-                        st.markdown(f"**Valore non disponibile nel feed** · {status}")
-                    st.caption(f"Osservazione: {observed} · Fonte: {source} · "
-                               f"Stale: {item.get('stale')}")
-                    if url:
-                        st.markdown(f"[Apri serie e storico su FRED]({url})")
-                    if source == "BLS":
+                        st.markdown(f"**Valore corrente non disponibile** · {state}")
+                    st.caption(f"Osservazione: {item['observed_at'] or 'Non disponibile'} · "
+                               f"Fonte: {item['attribution'] or item['source'] or 'Non disponibile'} · "
+                               f"Acquisizione: {item['retrieved_at'] or 'Non disponibile'}")
+                    st.write(item["meaning"])
+                    st.markdown(f"[Serie e storico ufficiale]({url})")
+                    if item["source"] == "BLS":
                         st.markdown("[Fonte primaria BLS · CPI-U](https://api.bls.gov/publicAPI/v1/timeseries/data/CUSR0000SA0)")
-                    elif source == "FRB-G17":
+                    elif item["source"] == "FRB-G17":
                         st.markdown("[Fonte primaria Federal Reserve · G.17](https://www.federalreserve.gov/releases/g17/Current/ipdisk/ip_sa.txt)")
         with st.expander("Tabella macro completa e metadati", expanded=False):
-            _table(observations, key="macro_observations")
+            safe_observations = observations.copy()
+            if data.get("public_mode") and {"series", "value"}.issubset(safe_observations.columns):
+                safe_observations.loc[safe_observations.series.isin(["BAMLC0A0CM", "BAMLH0A0HYM2"]), "value"] = None
+            _table(safe_observations, key="macro_observations")
     else:
         st.warning("Macro DATA UNAVAILABLE — nessuna fonte verificata per l'orizzonte selezionato.")
     st.subheader("Azioni e obbligazioni")
