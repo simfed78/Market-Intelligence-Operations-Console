@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 import json
+from html import escape
 import math
 import sqlite3
 from zoneinfo import ZoneInfo
@@ -51,11 +52,49 @@ def action_label(decision):
     return ACTION_LABELS.get(action, "NON OPERARE")
 
 
+def _kpi_card(label, value, note, tone="info"):
+    tone = tone if tone in {"good", "warn", "info"} else "info"
+    return (f'<div class="td-kpi {tone}"><div class="td-kpi-label">{escape(str(label))}</div>'
+            f'<div class="td-kpi-value">{escape(str(value))}</div>'
+            f'<div class="td-kpi-note">{escape(str(note))}</div></div>')
+
+
+def _market_kpis(data, evidence, candidates):
+    metrics = data.get("metrics")
+    count = len(metrics) if isinstance(metrics, pd.DataFrame) else 0
+    valid = (int(metrics["price_status"].eq("VALID").sum())
+             if count and "price_status" in metrics.columns else 0)
+    macro = data.get("macro") or {}
+    return '<div class="td-kpi-grid">' + "".join([
+        _kpi_card("PREZZI VALIDATI", f"{valid}/{count}" if count else "—",
+                  "Copertura dell'universo", "good" if count and valid == count else "warn"),
+        _kpi_card("MACRO NUMERICO", f"{evidence['numeric']}/{evidence['total']}",
+                  "Valori freschi", "good" if evidence["numeric"] == evidence["total"] else "warn"),
+        _kpi_card("CANDIDATI", len(candidates), "Ranking nel filtro · max 10"),
+        _kpi_card("STATO MACRO", macro.get("status") or "MISSING",
+                  "Contesto, non segnale", "good" if macro.get("status") == "VALID" else "warn"),
+    ]) + '</div>'
+
+
+def _priority_card(row, decision):
+    risk = (decision.get("risk") or {}).get("state", "MISSING")
+    label = action_label(decision)
+    tone = "blocked" if risk != "PASS" else "clear" if decision.get("action") == "BUY NOW" else ""
+    return (f'<div class="td-priority"><div class="ticker">{escape(str(row["symbol"]))}</div>'
+            f'<div class="status {tone}">{escape(label)} · Risk Officer: {escape(str(risk))}</div>'
+            f'<div class="levels">Chiusura {escape(number(decision.get("price")))} '
+            f'{escape(str(row.get("currency") or ""))}<br>'
+            f'Conferma &gt; {escape(number(decision.get("entry_threshold")))}<br>'
+            f'Invalidazione &lt; {escape(number(decision.get("invalidation")))}</div></div>')
+
+
 def compact_market(data, ranked, open_asset):
     macro = data.get("macro") or {}
     st.subheader("Contesto di mercato")
     st.write(f"**{macro.get('label') or 'Non disponibile'}** · {macro.get('status') or 'MISSING'}")
     evidence = macro_drivers(macro)
+    candidates = top10(ranked) if not ranked.empty else ranked
+    st.markdown(_market_kpis(data, evidence, candidates), unsafe_allow_html=True)
     st.caption(f"Macro: {evidence['numeric']}/{evidence['total']} valori freschi · "
                f"{evidence['metadata_only']} solo metadati · "
                f"{evidence['stale']} obsoleti · {evidence['missing']} mancanti.")
@@ -75,19 +114,16 @@ def compact_market(data, ranked, open_asset):
     if ranked.empty:
         st.info("Nessuna opportunità disponibile.")
         return
-    candidates = top10(ranked)
     if candidates.empty:
         st.info("Nessun candidato supera i filtri di qualità.")
         return
     decisions = {d["symbol"]: d for d in ranked_decisions(candidates, macro, limit=10)}
     st.markdown("**Tre priorità di ricerca · non ordini**")
-    for row in candidates.head(3).to_dict("records"):
-        d = decisions.get(row["symbol"], {})
-        risk_state = (d.get("risk") or {}).get("state", "MISSING")
-        st.markdown(f"**{row['symbol']} · {action_label(d)}** · Risk Officer: {risk_state}")
-        st.caption(f"Chiusura {number(d.get('price'))} {row.get('currency') or ''} · "
-                   f"Conferma > {number(d.get('entry_threshold'))} · "
-                   f"Invalidazione < {number(d.get('invalidation'))}")
+    priority_rows = candidates.head(3).to_dict("records")
+    for col, row in zip(st.columns(len(priority_rows)), priority_rows):
+        with col:
+            st.markdown(_priority_card(row, decisions.get(row["symbol"], {})),
+                        unsafe_allow_html=True)
     count = st.radio("Mostra", [5, 10], index=0, horizontal=True,
                      key="ops_count", label_visibility="collapsed")
     rows = candidates.head(count).to_dict("records")
