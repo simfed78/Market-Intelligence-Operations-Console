@@ -115,7 +115,7 @@ def _valid(document, *, now=None):
             day = datetime.fromisoformat(observed).date()
         except ValueError:
             return False
-        if day > now.date() or acquired > now or acquired.date() < day:
+        if day > compiled.date() or acquired > compiled or acquired.date() < day:
             return False
         if item.get("source_url") != f"https://fred.stlouisfed.org/series/{code}":
             return False
@@ -150,6 +150,11 @@ def _valid(document, *, now=None):
     if derived.get("reason") is not None and (not isinstance(derived["reason"], str) or len(derived["reason"]) > 750):
         return False
     if any(k not in {"label", "reason", "observation_time"} for k in derived):
+        return False
+    evaluated = _utc(derived.get("observation_time"))
+    if evaluated is None or evaluated > compiled:
+        return False
+    if derived.get("label") and not {"CPIAUCSL", "INDPRO"}.issubset(seen):
         return False
     return True
 
@@ -211,8 +216,12 @@ def merge_archive(previous, incoming, *, now=None):
     entries = {item["series"]: item for item in old.get("observations", [])}
     for item in new.get("observations", []):
         before = entries.get(item["series"])
-        if before is None or (item["observed_at"], item["retrieved_at"]) > (
-                before["observed_at"], before["retrieved_at"]):
+        key = (item["observed_at"], _utc(item["retrieved_at"]))
+        prior_key = (before["observed_at"], _utc(before["retrieved_at"])) if before else None
+        richer = (before is not None and key == prior_key
+                  and item["input_sha256"] == before["input_sha256"]
+                  and "value" in item and "value" not in before)
+        if before is None or key > prior_key or richer:
             entries[item["series"]] = item
     # A regime must describe the exact CPI/IP inputs selected in this merge.
     # Do not silently attach an old inference to a newer partial release.
@@ -263,6 +272,8 @@ def bootstrap_public_macro(root, *, url=ARCHIVE_URL, now=None):
 def archived_macro_context(root, *, as_of=None):
     """Derived evidence only; stale observations cannot carry forward a regime."""
     now = _utc(as_of) if as_of is not None else datetime.now(timezone.utc)
+    if now is None:
+        return None
     path = Path(root) / LOCAL_COPY
     try:
         if not path.exists() or path.stat().st_size > 120_000:
@@ -297,7 +308,8 @@ def archived_macro_context(root, *, as_of=None):
                        "Historical series withheld; see linked official source"
                        if item else "No verified published indicator"),
         })
-    fresh_macro = all(code in saved and (now.date() - datetime.fromisoformat(
+    fresh_macro = all(code in saved and "value" in saved[code]
+                      and (now.date() - datetime.fromisoformat(
         saved[code]["observed_at"]).date()).days <= SERIES[code][2]
                       for code in ("CPIAUCSL", "INDPRO"))
     derived = document["derived_regime"]
