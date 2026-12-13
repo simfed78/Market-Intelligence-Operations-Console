@@ -15,6 +15,7 @@ from src.intelligence.decision_cards import decision_summary
 from src.intelligence.phase3_committee import ranked_decisions
 from src.intelligence.macro_drivers import macro_drivers
 from src.intelligence.historical_warehouse import store
+from src.intelligence.spx_map_feed import load_automatic, report_map
 from app.phase3_cockpit import _jane_street_lab, _decision_journal_lab
 from app.etoro_workspace import etoro_workspace
 
@@ -198,7 +199,10 @@ def map_levels(records):
         label = level.get("label")
         if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) or v <= 0 or not isinstance(label, str):
             continue
-        values.append({"Livello":label,"SPX":v,"Gruppo":str(level.get("group") or "Altro")})
+        entry = {"Livello":label,"SPX":v,"Gruppo":str(level.get("group") or "Altro")}
+        if isinstance(level.get("source"),str):
+            entry["Fonte"] = level["source"]
+        values.append(entry)
     return {"session":session,"source":source,"available":available,"acquired":acquired,"quality":quality,"levels":values}
 
 def map_readiness(snapshot, *, now=None):
@@ -250,18 +254,56 @@ def spx_scenarios(levels):
     ]
 
 
+@st.cache_data(ttl=300, show_spinner=False)
+def _automatic_snapshot():
+    return load_automatic()
+
+
+def _decode_snapshot(document):
+    if isinstance(document, list):
+        return map_levels(document)
+    return report_map(document)
+
+
 def compact_spx():
     st.subheader("SPX · Mappa e decisione")
     st.caption("Stato: WAIT · nessun feed intraday collegato e nessun edge certificato.")
-    upload = st.file_uploader("Carica snapshot della Pre-Market Map (JSON)",type=["json"],key="ops_spx_map",
-                              help="File warehouse esportato dall'archivio privato; nessun dato broker.")
-    if upload is None:
-        st.info("Mappa non caricata. Nessun livello corrente verificato.")
-    else:
-        try:
+    if st.button("Aggiorna mappa SPX", key="ops_spx_reload"):
+        _automatic_snapshot.clear()
+    with st.expander("Caricamento manuale alternativo"):
+        upload = st.file_uploader("Carica snapshot della Pre-Market Map (JSON)",type=["json"],key="ops_spx_map",
+                                  help="Report o export warehouse; mai credenziali o dati broker.")
+    m, origin = None, None
+    try:
+        if upload is not None:
             if upload.size > 5 * 1024 * 1024:
                 raise ValueError("File oltre 5 MB.")
-            m = map_levels(json.loads(upload.getvalue().decode("utf-8-sig")))
+            m = _decode_snapshot(json.loads(upload.getvalue().decode("utf-8-sig")))
+            origin = "Importazione manuale"
+        else:
+            auto = _automatic_snapshot()
+            if auto.get("origin") in {"LOCAL","PUBLIC"}:
+                candidate = auto.get("map") or map_levels(auto["records"])
+                if map_readiness(candidate) != "FUTURE" and candidate.get("levels"):
+                    previous = st.session_state.get("ops_spx_last_auto")
+                    # Never replace a newer snapshot with an older one on a transient failure.
+                    # Compare parsed UTC timestamps, not lexical offsets.
+                    if not previous or (candidate["session"], datetime.fromisoformat(candidate["acquired"].replace("Z","+00:00"))) >= (
+                            previous["session"], datetime.fromisoformat(previous["acquired"].replace("Z","+00:00"))):
+                        st.session_state["ops_spx_last_auto"] = candidate
+                        st.session_state["ops_spx_last_origin"] = auto["origin"]
+                    m = st.session_state["ops_spx_last_auto"]
+                    origin = "Sincronizzazione automatica " + st.session_state["ops_spx_last_origin"]
+            if m is None and st.session_state.get("ops_spx_last_auto"):
+                m = st.session_state["ops_spx_last_auto"]
+                origin = "Ultimo snapshot automatico in sessione · aggiornamento non riuscito"
+    except (ValueError,TypeError,KeyError,AttributeError,sqlite3.Error,OverflowError) as exc:
+        st.error(f"Mappa rifiutata: {exc}")
+    if m is None:
+        st.info("Nessuna mappa automatica disponibile. Il feed richiede un export approvato; nessun livello inventato.")
+    else:
+        try:
+            st.caption(origin)
             readiness = map_readiness(m)
             st.caption(f"Seduta {m['session']} · {m['quality']} · {readiness} · "
                        f"fonte {m['source']} · acquisizione {m['acquired']} · "
