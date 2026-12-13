@@ -9,6 +9,7 @@ import sqlite3
 from zoneinfo import ZoneInfo
 import pandas as pd
 import streamlit as st
+from app.methodology import methodology_note
 
 from src.intelligence.opportunities import top10
 from src.intelligence.decision_cards import decision_summary
@@ -110,9 +111,9 @@ def compact_market(data, ranked, open_asset):
                        f"Fonte: {item['attribution'] or item['source'] or '—'}")
             if item.get("source_url"):
                 st.markdown(f"[Serie ufficiale]({item['source_url']})")
-        st.caption("Contesto descrittivo: nessuna autorizzazione di ingresso.")
+        methodology_note("Contesto descrittivo: nessuna autorizzazione di ingresso.")
     st.subheader("Opportunità da monitorare")
-    st.caption("Ranking tecnico, non rendimento atteso. Nessun ingresso autorizzato dalla sola graduatoria.")
+    methodology_note("Ranking tecnico, non rendimento atteso. Nessun ingresso autorizzato dalla sola graduatoria.")
     if ranked.empty:
         st.info("Nessuna opportunità disponibile.")
         return
@@ -139,7 +140,7 @@ def compact_market(data, ranked, open_asset):
                       "Invalidazione <": number(d.get("invalidation")),
                       "Rischio": d.get("risk", {}).get("state", "MISSING")})
     st.dataframe(pd.DataFrame(table), hide_index=True, width="stretch")
-    st.caption("Prezzi di fine seduta. Conferma e invalidazione sono riferimenti tecnici a 20 sedute, non ordini o stop. EV non validato.")
+    methodology_note("Prezzi di fine seduta. Conferma e invalidazione sono riferimenti tecnici a 20 sedute, non ordini o stop. EV non validato.")
     with st.expander("Dettaglio opportunità · motivazione, grafici e fonti"):
         for row in candidates.head(count).to_dict("records"):
             symbol = row["symbol"]
@@ -158,7 +159,7 @@ def compact_market(data, ranked, open_asset):
                     st.write("**Da considerare se:** " + details["confirmation"])
                     st.write("**Tesi da riesaminare se:** " + details["invalidation"])
                     st.write("Risk Officer: " + str((d.get("risk") or {}).get("state", "MISSING")))
-                    st.caption("Target, rapporto rendimento/rischio ed EV non disponibili "
+                    methodology_note("Target, rapporto rendimento/rischio ed EV non disponibili "
                                "senza un setup validato. Nessuna dimensione operativa proposta.")
                     for reason in d.get("risk", {}).get("blockers", []):
                         st.caption(reason)
@@ -173,7 +174,7 @@ def compact_market(data, ranked, open_asset):
         with st.expander("Possibili rotazioni in anticipo"):
             cols = [c for c in ("symbol","name","rvol_20","rs_improvement","observed_at") if c in early]
             st.dataframe(early[cols].head(5), hide_index=True)
-            st.caption("Segnali descrittivi di volume e forza relativa, non flussi netti o ingressi validati.")
+            methodology_note("Segnali descrittivi di volume e forza relativa, non flussi netti o ingressi validati.")
 
 def map_levels(records):
     """Use only the latest archive map, with quality and session metadata visible."""
@@ -302,7 +303,7 @@ def _decode_snapshot(document):
 
 def compact_spx():
     st.subheader("SPX · Mappa e decisione")
-    st.caption("Stato: WAIT · nessun feed intraday collegato e nessun edge certificato.")
+    st.caption("WAIT · Edge non certificato · Dati non live")
     if st.button("Aggiorna mappa SPX", key="ops_spx_reload"):
         _automatic_snapshot.clear()
         _encrypted_snapshot.clear()
@@ -310,7 +311,7 @@ def compact_spx():
         unlock=st.text_input("Codice personale SPX",type="password",key="ops_spx_unlock",
                              help="Sblocca il feed cifrato per questa sessione; non è una credenziale broker.")
         st.button("Blocca mappa personale",key="ops_spx_lock",on_click=_lock_spx)
-        st.caption("I dati non verificati restano visibili con fonte e data. Nessun segnale certificato.")
+        methodology_note("I dati non verificati restano visibili con fonte e data. Nessun segnale certificato.")
     with st.expander("Caricamento manuale alternativo"):
         upload = st.file_uploader("Carica snapshot della Pre-Market Map (JSON)",type=["json"],key="ops_spx_map",
                                   help="Report o export warehouse; mai credenziali o dati broker.")
@@ -385,13 +386,13 @@ def compact_spx():
                 if m.get("context"):
                     with st.expander("Volatilità e gamma exposure · unità e date originali",expanded=True):
                         st.dataframe(pd.DataFrame(m["context"]),hide_index=True)
-                st.caption("Livelli SPX, non quotazioni CFD/ES; verificare il basis sullo strumento negoziato.")
+                methodology_note("Livelli SPX, non quotazioni CFD/ES; verificare il basis sullo strumento negoziato.")
                 plans = spx_scenarios(m["levels"])
                 if plans:
                     with st.expander("Scenari condizionati · non segnali di ingresso",
                                      expanded=readiness == "SESSION_REFERENCE"):
                         st.dataframe(pd.DataFrame(plans), hide_index=True, width="stretch")
-                        st.caption("Ipotesi 5 minuti da verificare; nessun monitoraggio live, stop eseguibile "
+                        methodology_note("Ipotesi 5 minuti da verificare; nessun monitoraggio live, stop eseguibile "
                                    "o probabilità calibrata. Su mappe non certificate o storiche gli scenari "
                                    "sono solo illustrativi.")
         except (ValueError, TypeError, KeyError, AttributeError, sqlite3.Error, OverflowError) as exc:
@@ -413,5 +414,5 @@ def compact_portfolios(data):
     budget = b.number_input("Budget PAC confermato (€)",min_value=0.0,value=None,key="ops_scalable_budget")
     if cash is not None and budget is not None:
         st.metric("Massimo budget compatibile con la liquidità",f"€ {min(cash,budget):,.2f}")
-        st.caption("Tetto aritmetico, non allocazione consigliata; riserva di emergenza e posizioni da verificare separatamente.")
-    st.caption("Consulta Mercati per il contesto; nessun acquisto suggerito senza posizioni e strumenti negoziabili verificati.")
+        methodology_note("Tetto aritmetico, non allocazione consigliata; riserva di emergenza e posizioni da verificare separatamente.")
+    methodology_note("Consulta Mercati per il contesto; nessun acquisto suggerito senza posizioni e strumenti negoziabili verificati.")
