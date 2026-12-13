@@ -1,11 +1,11 @@
 {
-  "compiled_at": "2026-12-11T21:58:31.373467+00:00",
+  "compiled_at": "2026-12-13T14:48:25.679451+00:00",
   "derived_regime": {
     "label": "Espansione / inflazione in accelerazione",
-    "observation_time": "2026-12-11T21:58:30.215385+00:00",
+    "observation_time": "2026-12-13T14:48:24.722453+00:00",
     "reason": "Contesto USA indicativo: produzione industriale 3 mesi +0.22% (a 2026-10); CPI annuo 3.73% (a 2026-11), contro 3.35% tre mesi prima. Confronti solo tra mesi effettivamente osservati, nessuna interpolazione; dati rivisti, vintage storici non certificati, escluso dal ranking."
   },
-  "integrity_sha256": "b93fe3de030604515fad249e720c6afdd2ac3ae20b4dd3e662c1f54431fd9128",
+  "integrity_sha256": "068403e7249366a1e6c7df2711b4af72d478dc60cbfe0bd3cd67fd6fc91ce8ef",
   "observations": [
     {
       "acquisition_source": "FRED",
@@ -28,8 +28,9 @@
       "acquisition_url": "https://api.bls.gov/publicAPI/v1/timeseries/data/CUSR0000SA0",
       "input_sha256": "e8743df4de2a1706df9ae6832b028d40ef15e7b4701bc39fe9ecc26d72669bea",
       "observed_at": "2026-11-01",
-      "retrieved_at": "2026-12-11T21:58:08.481409+00:00",
+      "retrieved_at": "2026-12-13T14:48:02.171954+00:00",
       "series": "CPIAUCSL",
+      "source_attribution": "Bureau of Labor Statistics",
       "source_url": "https://fred.stlouisfed.org/series/CPIAUCSL",
       "value": 337.196
     },
@@ -54,8 +55,9 @@
       "acquisition_url": "https://www.federalreserve.gov/releases/g17/Current/ipdisk/ip_sa.txt",
       "input_sha256": "2501071103b11693d1c48a3401c63ae8e61384b706b4eb728e1045a29448b007",
       "observed_at": "2026-10-01",
-      "retrieved_at": "2026-12-11T21:58:08.853885+00:00",
+      "retrieved_at": "2026-12-13T14:48:02.408567+00:00",
       "series": "INDPRO",
+      "source_attribution": "Board of Governors of the Federal Reserve System",
       "source_url": "https://fred.stlouisfed.org/series/INDPRO",
       "value": 103.3954
     },
