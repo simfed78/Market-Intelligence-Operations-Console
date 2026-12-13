@@ -75,3 +75,36 @@ unconfirmed redistribution rights; it is not eligible for public
 publication as-is. The dashboard can read such a report privately.
 No public feed file is created by the code deployment alone.
 
+
+## Personal encrypted feed — unverified observations are visible
+
+The dashboard repository is publicly readable. To avoid exposing the
+original derived report as plaintext, publish a separately encrypted
+report to `exports/research/spx_map_private.enc.json` on research-data.
+This does not require independent point-in-time qualification: the
+reader explicitly preserves UNVERIFIED. It does not publish raw
+provider feeds, private warehouse, account positions or credentials.
+
+The producer runs:
+
+    python -m src.intelligence.spx_private_feed --input REPORT.json --output SEALED.json
+
+The module uses the pinned recipient public key, X25519, HKDF-SHA256 and
+AES-256-GCM. Only date and acquisition timestamp are visible in the
+envelope; authenticated metadata prevents accidental changes. The producer
+must compare the existing envelope's session and acquisition time before
+publishing, and must verify the saved envelope after the write. Never
+commit the unlock key, the plaintext report or a decrypted copy. Do not
+put the key in an automation prompt. No new job is needed. The producer
+must respect source terms for personal use; do not ingest unrelated private
+data or raw protected market feeds.
+
+The user enters their personal unlock code in SPX intraday once per
+Streamlit session. The hosting server decrypts for that session; encrypted
+bytes alone can be globally cached. This is report-level confidentiality,
+not an authentication layer for the whole application. A visitor without
+the key cannot decrypt the report; the key must be kept private. The
+lock button discards the session's key and last decrypted map. New
+sessions require re-entry. No broker or API credential is required.
+Unverified levels may be consulted, never promoted to qualified trades
+or historical backtest inputs. Public, reviewed subset remains optional.
