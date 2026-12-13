@@ -565,7 +565,8 @@ def _macro(data: dict, filtered: pd.DataFrame) -> None:
                     else:
                         st.markdown(f"**Valore corrente non disponibile** · {state}")
                     st.caption(f"Osservazione: {item['observed_at'] or 'Non disponibile'} · "
-                               f"Fonte: {item['attribution'] or item['source'] or 'Non disponibile'}")
+                               f"Fonte: {item['attribution'] or item['source'] or 'Non disponibile'} · "
+                               f"Acquisizione: {item['retrieved_at'] or 'Non disponibile'}")
                     st.write(item["meaning"])
                     st.markdown(f"[Serie e storico ufficiale]({url})")
                     if item["source"] == "BLS":
@@ -573,7 +574,10 @@ def _macro(data: dict, filtered: pd.DataFrame) -> None:
                     elif item["source"] == "FRB-G17":
                         st.markdown("[Fonte primaria Federal Reserve · G.17](https://www.federalreserve.gov/releases/g17/Current/ipdisk/ip_sa.txt)")
         with st.expander("Tabella macro completa e metadati", expanded=False):
-            _table(observations, key="macro_observations")
+            safe_observations = observations.copy()
+            if data.get("public_mode") and {"series", "value"}.issubset(safe_observations.columns):
+                safe_observations.loc[safe_observations.series.isin(["BAMLC0A0CM", "BAMLH0A0HYM2"]), "value"] = None
+            _table(safe_observations, key="macro_observations")
     else:
         st.warning("Macro DATA UNAVAILABLE — nessuna fonte verificata per l'orizzonte selezionato.")
     st.subheader("Azioni e obbligazioni")
