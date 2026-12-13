@@ -236,3 +236,40 @@ def test_decision_cards_explain_data_gaps_and_preserve_ranking(monkeypatch,dashb
     assert "MISSING" in messages and "FAKE" not in messages
     expected=top10(dashboard_model["opportunities"]["3m"])
     assert cards(app)[0].key=="ops_asset_"+expected.iloc[0].symbol
+
+
+def test_compact_market_macro_coverage_and_three_research_priorities(monkeypatch, dashboard_model):
+    from datetime import datetime, timedelta, timezone
+    now = datetime.now(timezone.utc)
+    observed = (now - timedelta(days=2)).date().isoformat()
+    recent = (now - timedelta(hours=1)).isoformat()
+    old = (now - timedelta(days=40)).date().isoformat()
+    dashboard_model["macro"] = {
+        "status": "DEGRADED", "label": "Declared synthetic context",
+        "reason": "Fixture only; not a current market observation",
+        "observations": pd.DataFrame([
+            {"series": "CPIAUCSL", "value": 300.0, "observed_at": observed,
+             "retrieved_at": recent, "status": "DEGRADED", "source": "Fixture"},
+            {"series": "INDPRO", "value": 100.0, "observed_at": observed,
+             "retrieved_at": recent, "status": "DEGRADED", "source": "Fixture"},
+            {"series": "BAMLC0A0CM", "value": None, "observed_at": observed,
+             "retrieved_at": recent, "status": "ARCHIVED_METADATA", "source": "Fixture"},
+            {"series": "DGS10", "value": 4.0, "observed_at": old,
+             "retrieved_at": recent, "status": "DEGRADED", "source": "Fixture"},
+        ]),
+    }
+    app = launch(monkeypatch, dashboard_model)
+    check(app)
+    captions = " ".join(x.value for x in app.caption)
+    assert "Macro: 2/8 valori freschi" in captions
+    assert "1 solo metadati" in captions and "1 obsoleti" in captions and "4 mancanti" in captions
+    assert any("Tre priorità di ricerca" in x.value for x in app.markdown)
+    summaries = [x for x in app.markdown if "Risk Officer:" in x.value and " · " in x.value]
+    assert len(summaries) == 3
+    assert len(cards(app)) == 5
+
+
+def test_full_legacy_overview_remains_in_research(monkeypatch, dashboard_model):
+    app = launch(monkeypatch, dashboard_model)
+    navigate(app, "Ricerca", "Overview")
+    assert app.selectbox(key="ops_research").value == "Overview"
