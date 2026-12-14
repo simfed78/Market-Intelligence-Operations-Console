@@ -28,12 +28,13 @@ from app.etoro_workspace import etoro_workspace
 from app.phase3_cockpit import render_cockpit, render_engine_view
 from src.intelligence.phase3_committee import ranked_decisions
 from app.operational_workspace import SECTIONS, route_workspace, compact_market, compact_spx, compact_portfolios
+from app.methodology import methodology_note, methodology_footer
 
 GREEN = "#35d8c3"
 AMBER = "#f5b963"
 RED = "#fb7185"
-COLORS = [GREEN, "#61a8fa", AMBER, "#a78bfa", "#82b9be", RED, "#93a4bd"]
-APP_RELEASE = "4B-OPERATIONS-DARK-2026-12-13"
+COLORS = ["#b197ff", "#42dfba", "#62b5f5", "#f5c46b", "#d782e7", RED, "#b3c2d8"]
+APP_RELEASE = "4C-STUDIO-COMPOSITION-2026-12-13"
 VIEWS = ["Overview", "Investment Committee", "Druckenmiller · Macro", "Livermore · Execution", "Burry · Mispricing", "Buffett · Quality", "Jane Street · Expected Value", "Fineco · Piano operativo", "eToro · Piano operativo", "Asset explorer", "Capital flows", "Macro & relative value", "Trading Desk monitor", "Data quality"]
 HORIZONS = {"1 mese": ("momentum_1m", "ret_21"), "3 mesi": ("momentum_3m", "ret_63"), "6 mesi": ("momentum_6m", "ret_126"), "12 mesi": ("momentum_12m", "ret_252")}
 READINESS_ORDER = {"research candidate": 2, "watch": 1, "blocked": 0}
@@ -65,74 +66,183 @@ def _number(value, pct: bool = False) -> str:
 def _styles() -> None:
     st.markdown("""<style>
     :root {
-      --td-ink:#e7edf7;--td-muted:#9faec4;--td-teal:#35d8c3;
-      --td-violet:#a78bfa;--td-line:#2a354a;--td-panel:#151d2e;
+      --td-ink:#f2f1f8;--td-muted:#aaaab9;--td-teal:#42dfba;
+      --td-violet:#b197ff;--td-line:#32323e;--td-panel:#1a1a23;
     }
-    .stApp [data-testid="stAppViewContainer"] {background:#0d1220;color:var(--td-ink);}
+    .stApp [data-testid="stAppViewContainer"] {
+      background:radial-gradient(ellipse at 82% 0%,#20172d 0%,#0b0b10 42%);
+      color:var(--td-ink);font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+    }
     .stApp .block-container {padding-top:2rem;padding-bottom:3rem;max-width:1480px;}
-    .stApp h1,.stApp h2,.stApp h3,.stApp h4 {letter-spacing:-.025em;color:var(--td-ink);font-weight:720;}
-    .stApp h1 {font-size:2rem;margin-bottom:.05rem;}
-    .stApp h2 {font-size:1.55rem;}
-    .stApp h3 {font-size:1.2rem;}
-    .stApp [data-testid="stSidebar"] {background:#121929;border-right:1px solid var(--td-line);}
-    .stApp [data-testid="stSidebar"] [role="radiogroup"] label {padding:.2rem .45rem;border-radius:8px;}
+    .stApp h1,.stApp h2,.stApp h3,.stApp h4 {letter-spacing:-.025em;color:var(--td-ink);font-weight:640;}
+    .stApp h1 {font-size:calc(2rem + 1pt);margin-bottom:.05rem;}
+    .stApp h2 {font-size:calc(1.55rem + 1pt);}
+    .stApp h3 {font-size:calc(1.2rem + 1pt);}
+    .stApp [data-testid="stSidebar"] {background:#13131a;border-right:1px solid var(--td-line);}
+    .stApp [data-testid="stSidebar"] [role="radiogroup"] label {padding:.2rem .45rem;border-radius:12px;}
     .stApp [data-testid="stSidebar"] [role="radiogroup"] label:hover {background:#233049;}
     .stApp .st-key-ops_section [role="radiogroup"] {
-      background:#151d2e;border:1px solid var(--td-line);padding:.35rem .5rem;
-      border-radius:12px;gap:.45rem;flex-wrap:wrap;
+      background:#1a1a23;border:1px solid var(--td-line);padding:.35rem .5rem;
+      border-radius:999px;gap:.45rem;flex-wrap:wrap;
     }
     .stApp .st-key-ops_section [role="radiogroup"] label {
-      padding:.5rem .85rem;margin:0;border-radius:8px;min-height:44px;
+      padding:.5rem .85rem;margin:0;border-radius:999px;min-height:44px;
     }
     .stApp .st-key-ops_section [role="radiogroup"] label:has(input:checked) {
-      background:#253550;box-shadow:inset 0 -2px 0 var(--td-teal);
+      background:#6e46c9;box-shadow:0 3px 14px #7f50e42e;
     }
     .stApp [data-testid="stMetric"] {
-      border:1px solid var(--td-line);border-radius:12px;padding:.85rem 1rem;
-      background:var(--td-panel);min-height:100px;
+      border:1px solid var(--td-line);border-radius:18px;padding:.85rem 1rem;
+      background:linear-gradient(145deg,#22222e,var(--td-panel));min-height:100px;box-shadow:0 6px 22px #00000030;
     }
-    .stApp [data-testid="stMetricLabel"] {color:var(--td-muted);font-size:.82rem;font-weight:650;}
-    .stApp [data-testid="stMetricValue"] {color:var(--td-ink);font-weight:750;letter-spacing:-.035em;}
-    .stApp [data-testid="stVerticalBlockBorderWrapper"]>div,
-    .stApp [data-testid="stExpander"] {border-radius:12px!important;border-color:var(--td-line)!important;background:var(--td-panel);}
+    .stApp [data-testid="stMetricLabel"] {color:var(--td-muted);font-size:calc(.82rem + 1pt);font-weight:650;}
+    .stApp [data-testid="stMetricValue"] {color:var(--td-ink);font-weight:680;letter-spacing:-.035em;}
+    .stApp [data-testid="stExpander"] {border-radius:18px!important;border-color:var(--td-line)!important;background:var(--td-panel);}
     .stApp [data-testid="stDataFrame"] {border-radius:10px;overflow:hidden;border:1px solid var(--td-line);}
-    .stApp button {border-radius:8px;min-height:40px;}
+    .stApp button {border-radius:12px;min-height:40px;}
     .stApp div[data-testid="stButton"] button[kind="primary"] {
-      border:1px solid #35d8c3;background:#167a74;color:white;font-weight:700;
+      border:1px solid #42dfba;background:#167a74;color:white;font-weight:700;
     }
-    .stApp [data-testid="stCaptionContainer"] {color:var(--td-muted);}
-    .td-hero {background:linear-gradient(110deg,#19253b,#20324b);border:1px solid var(--td-line);border-radius:12px;padding:1rem 1.3rem;margin:.5rem 0;}
-    .td-hero .kicker,.td-section-kicker {font-size:.72rem;letter-spacing:.1em;font-weight:750;color:var(--td-teal);}
-    .td-hero .headline {font-size:1.25rem;font-weight:750;margin:.2rem 0;}
-    .td-hero .sub,.td-release {font-size:.82rem;color:var(--td-muted);}
-    .td-risk-banner {border-left:3px solid #fb7185;border-radius:8px;padding:.8rem 1rem;background:#352131;color:#ffd9df;}
-    .td-action-label {font-size:.75rem;font-weight:750;letter-spacing:.06em;margin-bottom:.3rem;}
+    .stApp [data-testid="stCaptionContainer"] {color:var(--td-muted);font-size:calc(.875rem + 1pt);}
+    .stApp [data-testid="stCaptionContainer"] p {font-size:inherit;}
+    .stApp [data-testid="stMarkdownContainer"] p,
+    .stApp [data-testid="stMarkdownContainer"] li,
+    .stApp [data-testid="stWidgetLabel"] p,
+    .stApp [role="radiogroup"] label p,
+    .stApp button p {font-size:calc(1rem + 1pt);}
+    .stApp [data-testid="stExpander"] summary p {font-size:calc(1rem + 1pt);}
+    .td-hero {background:linear-gradient(110deg,#19253b,#20324b);border:1px solid var(--td-line);border-radius:18px;padding:1rem 1.3rem;margin:.5rem 0;}
+    .td-hero .kicker,.td-section-kicker {font-size:calc(.72rem + 1pt);letter-spacing:.1em;font-weight:680;color:var(--td-teal);}
+    .td-hero .headline {font-size:calc(1.25rem + 1pt);font-weight:680;margin:.2rem 0;}
+    .td-hero .sub,.td-release {font-size:calc(.82rem + 1pt);color:var(--td-muted);}
+    .td-risk-banner {border-left:3px solid #fb7185;border-radius:12px;padding:.8rem 1rem;background:#352131;color:#ffd9df;}
+    .td-action-label {font-size:calc(.75rem + 1pt);font-weight:680;letter-spacing:.06em;margin-bottom:.3rem;}
     .td-signal-band {border:1px solid #34465c;background:#18263c;border-radius:10px;padding:.8rem 1rem;margin:.5rem 0;color:var(--td-ink);}
     .td-kpi-grid {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:.45rem 0 .85rem;}
-    .td-kpi {background:var(--td-panel);border:1px solid var(--td-line);border-radius:12px;padding:.8rem .95rem;border-top:2px solid #556782;min-width:0;}
-    .td-kpi.good {border-top-color:#35d8c3;} .td-kpi.warn {border-top-color:#f5b963;} .td-kpi.info {border-top-color:#a78bfa;}
-    .td-kpi-label {font-size:.72rem;font-weight:650;color:var(--td-muted);letter-spacing:.045em;}
-    .td-kpi-value {font-size:1.5rem;font-weight:760;line-height:1.3;color:var(--td-ink);overflow-wrap:anywhere;font-variant-numeric:tabular-nums;}
-    .td-kpi-note {font-size:.74rem;color:var(--td-muted);line-height:1.3;}
-    .td-priority {background:#151d2e;border:1px solid var(--td-line);border-left:3px solid #a78bfa;border-radius:10px;padding:.85rem 1rem;min-height:126px;}
-    .td-priority .ticker {font-size:1.18rem;font-weight:760;line-height:1.3;}
-    .td-priority .status {font-size:.74rem;font-weight:700;color:#f5b963;letter-spacing:.025em;overflow-wrap:anywhere;}
+    .td-kpi {background:linear-gradient(155deg,#252032,var(--td-panel) 75%);border:1px solid var(--td-line);border-radius:18px;padding:.85rem 1rem;border-top:2px solid #9673ea;min-width:0;box-shadow:0 6px 22px #00000030;}
+    .td-kpi.good {border-top-color:#42dfba;background:linear-gradient(150deg,#18352f,var(--td-panel) 75%);} .td-kpi.warn {border-top-color:#f5c46b;background:linear-gradient(150deg,#352a20,var(--td-panel) 75%);} .td-kpi.info {border-top-color:#b197ff;}
+    .td-kpi-label {font-size:calc(.72rem + 1pt);font-weight:650;color:var(--td-muted);letter-spacing:.045em;}
+    .td-kpi-value {font-size:calc(1.5rem + 1pt);font-weight:690;line-height:1.3;color:var(--td-ink);overflow-wrap:anywhere;font-variant-numeric:tabular-nums;}
+    .td-kpi-note {font-size:calc(.74rem + 1pt);color:var(--td-muted);line-height:1.3;}
+    .td-priority {background:linear-gradient(145deg,#222033,#1a1a23 72%);border:1px solid var(--td-line);border-left:3px solid #b197ff;border-radius:18px;padding:1rem 1.1rem;min-height:126px;box-shadow:0 6px 20px #00000030;}
+    .td-priority .ticker {font-size:calc(1.18rem + 1pt);font-weight:690;line-height:1.3;}
+    .td-priority .status {font-size:calc(.74rem + 1pt);font-weight:700;color:#f5c46b;letter-spacing:.025em;overflow-wrap:anywhere;}
     .td-priority .status.blocked {color:#fb91a2;}
-    .td-priority .status.clear {color:#35d8c3;}
-    .td-priority .levels {font-size:.8rem;color:var(--td-muted);line-height:1.65;margin-top:.4rem;font-variant-numeric:tabular-nums;}
+    .td-priority .status.clear {color:#42dfba;}
+    .td-priority .levels {font-size:calc(.8rem + 1pt);color:var(--td-muted);line-height:1.65;margin-top:.4rem;font-variant-numeric:tabular-nums;}
+    .stApp .st-key-td_methodology {margin-top:1.75rem;border-top:1px solid #32323e;padding-top:.7rem;}
+    .stApp .st-key-td_methodology [data-testid="stExpander"] {background:transparent;border-color:#32323e!important;box-shadow:none;}
+    .stApp .st-key-td_methodology [data-testid="stExpander"] summary p,
+    .stApp .st-key-td_methodology [data-testid="stCaptionContainer"],
+    .stApp .st-key-td_methodology [data-testid="stCaptionContainer"] p {
+      font-size:.78rem;line-height:1.45;color:#aaaab9;
+    }
+    .stApp [data-testid="stPlotlyChart"] {background:#1a1a23;border:1px solid #32323e;border-radius:18px;padding:.3rem .5rem;box-shadow:0 6px 22px #00000025;}
     @media(max-width:760px) {
       .stApp .block-container {padding:2.6rem .7rem 2rem;}
-      .stApp h1 {font-size:1.7rem;}
-      .stApp h2 {font-size:1.35rem;}
-      .stApp h3 {font-size:1.12rem;}
+      .stApp h1 {font-size:calc(1.7rem + 1pt);}
+      .stApp h2 {font-size:calc(1.35rem + 1pt);}
+      .stApp h3 {font-size:calc(1.12rem + 1pt);}
       .stApp .st-key-ops_section [role="radiogroup"] {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;}
       .stApp .st-key-ops_section [role="radiogroup"] label {padding:.45rem .35rem;min-width:0;}
       .td-kpi-grid {grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;}
       .td-kpi {padding:.65rem .7rem;}
-      .td-kpi-value {font-size:1.25rem;}
+      .td-kpi-value {font-size:calc(1.25rem + 1pt);}
       .td-priority {min-height:0;}
       .stApp [data-testid="stMetric"] {min-height:84px;padding:.7rem;}
-      .stApp [data-testid="stMetricValue"] {font-size:1.3rem;}
+      .stApp [data-testid="stMetricValue"] {font-size:calc(1.3rem + 1pt);}
+    }
+    /* Studio composition: surface hierarchy rather than outlined widgets. */
+    .stApp [data-testid="stAppViewContainer"] {background:#0b0b10;}
+    .stApp .block-container {max-width:1320px;padding-top:4.15rem;}
+    .stApp [data-testid="stVerticalBlock"] {gap:.8rem;}
+    .stApp .st-key-td_header [data-testid="stHorizontalBlock"] {align-items:center;}
+    .stApp .st-key-td_header h1 {font-size:calc(1.45rem + 1pt);letter-spacing:-.045em;font-weight:650;}
+    .stApp .st-key-ops_section [role="radiogroup"] {
+      background:transparent;border:0;padding:0;gap:6px;justify-content:flex-end;
+    }
+    .stApp .st-key-ops_section [role="radiogroup"] label {
+      background:#1b1b24;min-height:40px;padding:.45rem .9rem;position:relative;
+    }
+    .stApp .st-key-ops_section [role="radiogroup"] label:has(input:checked) {
+      background:#eeeaf9;color:#181322;box-shadow:none;
+    }
+    .stApp .st-key-ops_section [role="radiogroup"] label:has(input:checked) p {color:#181322;}
+    .stApp .st-key-ops_section [role="radiogroup"] label p {font-size:calc(.83rem + 1pt);font-weight:550;}
+    .stApp .st-key-ops_section [role="radiogroup"] label:focus-within {outline:2px solid #b197ff;outline-offset:3px;}
+    .td-market-surface {display:grid;grid-template-columns:minmax(0, .9fr) minmax(0, 1.4fr);gap:22px;padding:24px;
+      background:linear-gradient(125deg,#15131c,#111117 70%);border-radius:24px;
+      box-shadow:0 16px 42px #00000036;align-items:stretch;}
+    .td-market-lead {min-width:0;display:flex;flex-direction:column;justify-content:center;padding:5px 12px 5px 2px;}
+    .td-eyebrow {color:#9e9baa;font-size:calc(.67rem + 1pt);letter-spacing:.105em;font-weight:550;}
+    .td-lead-number {font-size:clamp(2.6rem,4vw,4rem);font-weight:570;letter-spacing:-.075em;line-height:1.12;margin-top:8px;font-variant-numeric:tabular-nums;}
+    .td-lead-number span {font-size:.52em;color:#888596;font-weight:450;letter-spacing:-.045em;}
+    .td-lead-label {color:#c6c3d0;font-size:calc(.85rem + 1pt);}
+    .td-coverage-track {height:7px;background:#282431;border-radius:20px;overflow:hidden;margin:16px 0 24px;max-width:340px;}
+    .td-coverage-track>div {height:100%;border-radius:20px;background:linear-gradient(90deg,#845cf2,#c4aaff);}
+    .td-regime {border-top:1px solid #282531;padding-top:14px;}
+    .td-regime-name {font-size:calc(1.05rem + 1pt);line-height:1.45;font-weight:540;margin:6px 0;}
+    .td-context-status {display:inline-block;border-radius:20px;background:#24222c;color:#c5b7df;padding:4px 10px;font-size:.73rem;}
+    .td-market-chart {min-width:0;border-left:1px solid #282531;padding-left:22px;}
+    .td-chart-heading {display:flex;justify-content:space-between;align-items:flex-end;margin-bottom:16px;gap:10px;}
+    .td-chart-title {font-size:calc(1.17rem + 1pt);font-weight:560;letter-spacing:-.035em;margin-top:3px;}
+    .td-chart-scale {font-size:.75rem;color:#aaa5b7;white-space:nowrap;}
+    .td-score-row {display:grid;grid-template-columns:58px minmax(0,1fr) 42px;gap:10px;align-items:center;
+      margin:9px 0;font-size:calc(.78rem + 1pt);font-variant-numeric:tabular-nums;}
+    .td-score-row>span:first-child {white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+    .td-score-track {height:9px;border-radius:20px;background:#282531;overflow:hidden;}
+    .td-score-track>div {height:100%;border-radius:20px;box-shadow:0 0 12px #a88aff18;}
+    .td-score-number {text-align:right;color:#c6c3d0;}
+    .td-market-mini {display:flex;gap:24px;flex-wrap:wrap;border-top:1px solid #282531;margin-top:18px;padding-top:14px;}
+    .td-market-mini>div {display:flex;flex-direction:column;gap:3px;}
+    .td-market-mini span {color:#aaa5b7;font-size:calc(.7rem + 1pt);}
+    .td-market-mini strong {font-size:calc(1.25rem + 1pt);font-weight:560;font-variant-numeric:tabular-nums;}
+    .td-empty {color:#aaa5b7;padding:15px 0;font-size:.85rem;}
+    .td-priority {background:#1b1a22;border:0;border-radius:20px;padding:18px;
+      min-height:175px;box-shadow:0 8px 26px #00000030;}
+    .td-priority-top {display:flex;align-items:center;justify-content:space-between;gap:6px;}
+    .td-priority .ticker {font-weight:620;letter-spacing:-.035em;}
+    .td-priority-asset {font-size:.72rem;color:#aaa5b7;max-width:50%;text-align:right;}
+    .td-priority-price {font-size:calc(1.65rem + 1pt);font-weight:550;letter-spacing:-.05em;margin:8px 0 4px;font-variant-numeric:tabular-nums;}
+    .td-priority-price span {font-size:.74rem;letter-spacing:0;color:#9e9baa;}
+    .td-priority .status {font-size:calc(.68rem + 1pt);font-weight:570;letter-spacing:0;}
+    .td-priority .levels {border-top:1px solid #302d38;padding-top:8px;margin-top:10px;font-size:calc(.73rem + 1pt);line-height:1.65;}
+    @media(max-width:760px) {
+      .stApp .st-key-td_header [data-testid="stHorizontalBlock"],
+      .stApp .st-key-td_priorities [data-testid="stHorizontalBlock"] {flex-wrap:wrap;}
+      .stApp .st-key-td_header [data-testid="stColumn"],
+      .stApp .st-key-td_priorities [data-testid="stColumn"] {width:100%!important;flex:1 1 100%!important;}
+      .stApp .st-key-ops_section [role="radiogroup"] {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));}
+      .td-market-surface {grid-template-columns:1fr;padding:18px;gap:18px;border-radius:20px;}
+      .td-market-lead {padding:0;}
+      .td-market-chart {border-left:0;border-top:1px solid #282531;padding:16px 0 0;}
+      .td-priority {min-height:0;}
+    }
+    /* Override the native Streamlit font on the actual rendered containers. */
+    .stApp .block-container,
+    .stApp .block-container [data-testid="stMarkdownContainer"],
+    .stApp .block-container [data-testid="stMarkdownContainer"] p,
+    .stApp .block-container h1,.stApp .block-container h2,.stApp .block-container h3,
+    .stApp .block-container [role="radiogroup"] label,
+    .stApp .block-container [data-testid="stCaptionContainer"],
+    .td-market-surface,.td-priority {
+      font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif!important;
+    }
+    .stApp [data-testid="stHeader"] {background:transparent;}
+    .stApp .st-key-ops_section [role="radiogroup"] label[data-baseweb="radio"] > div:first-child {
+      position:absolute;opacity:0;width:1px;height:1px;overflow:hidden;
+    }
+    .stApp .st-key-ops_section [role="radiogroup"] label {justify-content:center;}
+    .stApp .st-key-ops_section [role="radiogroup"] label p {white-space:nowrap;}
+    .stApp .st-key-td_header h1 {font-weight:620;}
+    .stApp .block-container h3 {font-weight:600;}
+    .stApp .st-key-td_methodology [data-testid="stCaptionContainer"] p {font-size:.78rem;}
+    @media(max-width:760px) {
+      .stApp .block-container {padding-top:3.85rem;}
+      .stApp .st-key-td_header [data-testid="stVerticalBlock"] {gap:.4rem;}
+      .td-market-lead {padding:0;}
+      .td-regime {padding-top:10px;}
+      .td-coverage-track {margin:12px 0 16px;}
     }
     </style>""", unsafe_allow_html=True)
 
@@ -140,13 +250,14 @@ def _styles() -> None:
 def _plot(fig, key: str, height: int = 360) -> None:
     fig.update_layout(
         height=height, template="plotly_dark", paper_bgcolor="rgba(0,0,0,0)",
-        plot_bgcolor="rgba(0,0,0,0)", font={"color": "#e7edf7"},
+        plot_bgcolor="rgba(0,0,0,0)", font={"color": "#f2f1f8", "size": 13, "family": "Inter, Segoe UI, sans-serif"},
         margin={"l": 10, "r": 15, "t": 25, "b": 15},
         legend={"orientation": "h", "y": 1.1, "x": 0},
         colorway=COLORS, hovermode="x unified",
     )
     fig.update_xaxes(showgrid=False)
-    fig.update_yaxes(gridcolor="#29364b", zerolinecolor="#49586f")
+    fig.update_yaxes(gridcolor="#33333e", zerolinecolor="#555363")
+    fig.update_traces(selector={"type": "scatter", "mode": "lines"}, line_width=1.8)
     st.plotly_chart(fig, width="stretch", key=key, config={"displaylogo": False})
 
 
@@ -396,7 +507,7 @@ def _overview(data: dict, filtered: pd.DataFrame, score: str, return_col: str) -
         'La qualità delle fonti è parte della decisione.</div>',unsafe_allow_html=True,
     )
     st.subheader("Top 10 Multi-Asset Opportunities")
-    st.caption("Candidati di ricerca, non acquisti validati. La posizione tecnica nel gruppo non misura il rendimento atteso.")
+    methodology_note("Candidati di ricerca, non acquisti validati. La posizione tecnica nel gruppo non misura il rendimento atteso.")
     ranked=_ranked(data,score)
     universe_symbols=set(filtered.symbol)
     scope=ranked[ranked.symbol.isin(universe_symbols)].copy()
@@ -440,7 +551,7 @@ def _overview(data: dict, filtered: pd.DataFrame, score: str, return_col: str) -
         _table(top,["symbol","technical_score","opportunity_score","macro_alignment","relative_value_score","capital_flow_score","risk_score","data_confidence","included_factors","peer_count","entry_validation"],"factor_breakdown")
     st.subheader("Emerging Opportunities / Capital Flow Radar")
     early=scope[scope.early_opportunity.eq(True)]
-    st.caption("Early Opportunity sperimentale: rialzo ancora contenuto, RVOL20 ≥1,2, OBV20 e CMF20 positivi, forza relativa a 63 sedute in miglioramento. È una combinazione descrittiva di prezzo e volume; capacità predittiva non validata, nessuna deduzione di acquisti istituzionali.")
+    methodology_note("Early Opportunity sperimentale: rialzo ancora contenuto, RVOL20 ≥1,2, OBV20 e CMF20 positivi, forza relativa a 63 sedute in miglioramento. È una combinazione descrittiva di prezzo e volume; capacità predittiva non validata, nessuna deduzione di acquisti istituzionali.")
     if early.empty:
         st.info("Nessuna Early Opportunity confermata dalle regole descrittive nei dati e filtri correnti.")
     else:
@@ -451,7 +562,7 @@ def _overview(data: dict, filtered: pd.DataFrame, score: str, return_col: str) -
     if not observations.empty:
         rates=observations[observations.series.isin(["DGS10","DFII10","T10YIE","BAMLC0A0CM","BAMLH0A0HYM2"])]
         _table(rates,["name","value","unit","status","observed_at"],"relative_value_rates")
-    st.caption("Rendimenti reali/nominali, inflazione implicita e spread credito sono contesto. Earnings yield, term premium e duration non sono qualificati: Relative Value Score MISSING. Nessuna graduatoria equity/bond viene inventata.")
+    methodology_note("Rendimenti reali/nominali, inflazione implicita e spread credito sono contesto. Earnings yield, term premium e duration non sono qualificati: Relative Value Score MISSING. Nessuna graduatoria equity/bond viene inventata.")
     compare=[s for s in ["SPY","IEF","TLT"] if s in universe_symbols]
     _comparison(data.get("histories",{}),compare,252,"overview_equity_bonds")
     st.subheader("Market Risk & Vulnerabilities")
@@ -481,7 +592,7 @@ def _explorer(data: dict, filtered: pd.DataFrame) -> None:
     cols[1].metric("1 mese", _number(row.get("ret_21"), True))
     cols[2].metric("3 mesi", _number(row.get("ret_63"), True))
     cols[3].metric("Dal massimo del campione", _number(row.get("drawdown_sample"), True))
-    st.caption("Il massimo del campione non equivale al massimo storico assoluto (ATH). I rendimenti usano la serie rettificata del provider, ancora non certificata per il backtest Core.")
+    methodology_note("Il massimo del campione non equivale al massimo storico assoluto (ATH). I rendimenti usano la serie rettificata del provider, ancora non certificata per il backtest Core.")
     frame = _history(data.get("histories", {}), symbol)
     days = st.select_slider("Sedute visualizzate", options=[63, 126, 252, 504], value=252)
     frame = frame.tail(days)
@@ -517,8 +628,8 @@ def _explorer(data: dict, filtered: pd.DataFrame) -> None:
 
 def _flows(filtered: pd.DataFrame) -> None:
     st.subheader("Attività di mercato e divergenze")
-    st.write("RVOL confronta il volume osservato con la sua base storica. Il volume scambiato misura attività, non afflussi netti né acquisti istituzionali.")
-    st.caption("Gli indici e il forex possono non avere un volume centralizzato: il valore mancante resta MISSING.")
+    methodology_note("RVOL confronta il volume osservato con la sua base storica. Il volume scambiato misura attività, non afflussi netti né acquisti istituzionali.")
+    methodology_note("Gli indici e il forex possono non avere un volume centralizzato: il valore mancante resta MISSING.")
     measured = filtered[filtered.get("volume_status", pd.Series(dtype=str)).eq("VALID")].copy()
     if "rvol_20" in measured:
         values = measured.dropna(subset=["rvol_20", "ret_21"])
@@ -530,7 +641,7 @@ def _flows(filtered: pd.DataFrame) -> None:
             fig.update_yaxes(title="RVOL 20")
             _plot(fig, "flow_scatter")
     _table(filtered, ["symbol", "name", "ret_21", "rvol_5", "rvol_20", "rvol_60", "volume_z60", "obv_change20", "cmf20", "volume_status", "observed_at"], "flow_table")
-    st.caption("RVOL = volume dell’ultima seduta / media delle precedenti 5, 20 o 60 sedute. Lo z-score confronta lo stesso volume con media e deviazione standard delle precedenti 60. OBV 20 somma i volumi con segno della variazione del close; Chaikin MF usa close, massimi e minimi reali. Nessuno di questi indicatori misura flussi netti.")
+    methodology_note("RVOL = volume dell’ultima seduta / media delle precedenti 5, 20 o 60 sedute. Lo z-score confronta lo stesso volume con media e deviazione standard delle precedenti 60. OBV 20 somma i volumi con segno della variazione del close; Chaikin MF usa close, massimi e minimi reali. Nessuno di questi indicatori misura flussi netti.")
     st.subheader("Copertura dei flussi")
     st.dataframe(pd.DataFrame([
         {"Dato": "ETF creazioni/rimborsi e flussi netti", "Stato": "MISSING", "Interpretazione": "Richiede una fonte dedicata; nessuna stima dal volume."},
@@ -582,16 +693,15 @@ def _macro(data: dict, filtered: pd.DataFrame) -> None:
     candidates = [s for s in ["SPY", "IEF", "TLT", "LQD", "HYG", "TIP"] if s in filtered.get("symbol", pd.Series(dtype=str)).values]
     selected = st.multiselect("Proxy del confronto", candidates, default=candidates[:3], max_selections=6)
     _comparison(data.get("histories", {}), selected, 252, "equity_bonds")
-    st.caption("Questo confronto descrive prezzi rettificati e rischio realizzato, non una stima dell’equity risk premium. I proxy in USD non rappresentano automaticamente il rendimento per un investitore in EUR.")
-    with st.expander("Componenti di relative value da integrare", expanded=True):
-        st.write("Earnings yield, aspettative sugli utili, rendimenti reali e nominali, term premium, spread IG/HY, duration e coperture valutarie devono avere fonti e qualità indipendenti. Lo score di valore relativo rimane MISSING finché queste componenti non sono disponibili.")
+    methodology_note("Questo confronto descrive prezzi rettificati e rischio realizzato, non una stima dell’equity risk premium. I proxy in USD non rappresentano automaticamente il rendimento per un investitore in EUR.")
+    methodology_note("Earnings yield, aspettative sugli utili, rendimenti reali e nominali, term premium, spread IG/HY, duration e coperture valutarie devono avere fonti e qualità indipendenti. Lo score di valore relativo rimane MISSING finché queste componenti non sono disponibili.")
     st.subheader("Eventi macro e geopolitici")
     st.info("MISSING · Nessun feed di notizie verificato è collegato a questa vista. Gli eventi non vengono convertiti automaticamente in segnali.")
 
 
 def _monitor(data: dict) -> None:
     st.subheader("Stato del Trading Desk Core")
-    st.caption("Lettura di artifact locali sanitizzati. La dashboard non esegue il motore, non accede al broker e non modifica i gate.")
+    methodology_note("Lettura di artifact locali sanitizzati. La dashboard non esegue il motore, non accede al broker e non modifica i gate.")
     core = data.get("core", {}) or {}
     if not core:
         st.info("MISSING · Artifact Core non disponibili.")
@@ -608,8 +718,8 @@ def _monitor(data: dict) -> None:
 
 def _quality(data: dict, filtered: pd.DataFrame) -> None:
     st.subheader("Qualità e provenienza")
-    st.write("VALID: controlli di ricerca superati. DEGRADED: dato presente con limiti. MISSING: assente. SYNTHETIC: simulato ed escluso dal ranking.")
-    st.caption("VALID nella dashboard non certifica dividendi, calendario, diritti d’uso o adeguatezza per un backtest nel Core. Data confidence descrive la copertura delle fonti, non la probabilità di un trade vincente.")
+    methodology_note("VALID: controlli di ricerca superati. DEGRADED: dato presente con limiti. MISSING: assente. SYNTHETIC: simulato ed escluso dal ranking.")
+    methodology_note("VALID nella dashboard non certifica dividendi, calendario, diritti d’uso o adeguatezza per un backtest nel Core. Data confidence descrive la copertura delle fonti, non la probabilità di un trade vincente.")
     _table(filtered, ["symbol", "name", "kind", "currency", "price_status", "volume_status", "ranking_eligible", "data_confidence", "observed_at", "available_at", "retrieved_at", "source", "source_url", "reason"], "quality_table")
     st.subheader("Ultimo aggiornamento")
     latest = data.get("latest_run")
@@ -627,8 +737,8 @@ def _quality(data: dict, filtered: pd.DataFrame) -> None:
     st.download_button("Esporta la vista CSV", filtered.to_csv(index=False).encode("utf-8"), file_name="research_quality.csv", mime="text/csv")
 
 
-def main() -> None:
-    st.set_page_config(page_title="Trading Desk", page_icon="◈", layout="wide")
+def _render_page() -> None:
+    st.set_page_config(page_title="Trading Desk", page_icon="◈", layout="wide", initial_sidebar_state="collapsed")
     # Keep old deep links usable; migrate the legacy navigation once.
     if "ops_section" not in st.session_state:
         old = st.session_state.get("workspace", "Overview")
@@ -649,10 +759,14 @@ def main() -> None:
                 st.session_state["ops_research"] = detail
             del st.query_params[param]
     _styles()
-    st.title("Trading Desk")
-    st.caption("Supporto alle decisioni · Nessun ordine automatico · " + APP_RELEASE)
-    view = st.radio("Area operativa", SECTIONS, horizontal=True, key="ops_section",
-                    label_visibility="collapsed")
+    with st.container(key="td_header"):
+        brand, navigation = st.columns([1.1, 3.9], vertical_alignment="center")
+        with brand:
+            st.title("Trading Desk")
+        with navigation:
+            view = st.radio("Area operativa", SECTIONS, horizontal=True, key="ops_section",
+                            label_visibility="collapsed")
+    st.caption("RESEARCH ONLY · " + APP_RELEASE)
     if view == "SPX intraday":
         compact_spx()
         return
@@ -782,6 +896,11 @@ def main() -> None:
         _monitor(data)
     else:
         _quality(data, filtered)
+
+
+def main() -> None:
+    with methodology_footer():
+        _render_page()
 
 
 if __name__ == "__main__":

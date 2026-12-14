@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 import pandas as pd
 import streamlit as st
+from app.methodology import methodology_note
 
 from src.intelligence.phase3_committee import ranked_decisions, evaluate
 from src.intelligence.jane_street import binary_scenario
@@ -34,7 +35,7 @@ def _candidates(data, filtered, horizon):
 
 
 def _portfolio_note():
-    st.caption(
+    methodology_note(
         "Portfolio impact: DATA UNAVAILABLE in the public Committee. "
         "Fineco and eToro remain separate, session-private workflows; "
         "an account snapshot is not inferred from prices, and no orders are sent."
@@ -103,7 +104,7 @@ def render_cockpit(data, filtered, horizon):
         for i, (column, decision) in enumerate(zip(columns, selections), start=1):
             with column:
                 _decision_card(decision, i)
-    st.caption("Acting now vs waiting: entries are blocked until independently validated "
+    methodology_note("Acting now vs waiting: entries are blocked until independently validated "
                "strategy, market data, risk, broker suitability and portfolio checks pass. "
                "The ranking is attractiveness research, not entry readiness.")
     _portfolio_note()
@@ -128,7 +129,7 @@ def _jane_street_lab():
     b.metric("Break-even probability", f"{result['break_even_probability']:.1%}")
     c.metric("Reward / risk", f"{result['reward_risk']:.2f}")
     st.write(f"EV sensitivity range: {result['ev_low']:+.2f} to {result['ev_high']:+.2f}")
-    st.caption("The range is a user-defined sensitivity scenario, not a statistical confidence interval. "
+    methodology_note("The range is a user-defined sensitivity scenario, not a statistical confidence interval. "
                "Actual losses may exceed the assumed loss. The Risk Officer remains independent.")
 
 
@@ -167,7 +168,7 @@ def _spx_edge_lab():
                      "Drawdown (R)": b.get("max_drawdown_r"), "Overlaps": r["overlap_excluded"],
                      "Purged": r["boundary_purged"], "State": r["state"]})
     st.dataframe(pd.DataFrame(rows), hide_index=True)
-    st.caption("Fixed holdout, descriptive metrics only. Do not select or tune setups on the holdout; no approval follows from a positive EV or sample count.")
+    methodology_note("Fixed holdout, descriptive metrics only. Do not select or tune setups on the holdout; no approval follows from a positive EV or sample count.")
 
 
 def _decision_journal_lab():
@@ -219,7 +220,7 @@ def _decision_journal_lab():
     post = st.session_state.get("js_post_record")
     if post:
         st.write(f"Outcome: {post['realized_outcome']} · {post['net_r']:+.2f}R · Process: {post['process_adherence']}")
-        st.caption("A loss is not evidence of a bad decision; plan adherence is not proof of positive EV. Decision quality remains unvalidated.")
+        methodology_note("A loss is not evidence of a bad decision; plan adherence is not proof of positive EV. Decision quality remains unvalidated.")
         st.download_button("Download post-trade JSON", json.dumps(post, indent=2), file_name="decision_post.json", mime="application/json")
 
 
@@ -245,8 +246,8 @@ def render_engine_view(view, data, filtered, horizon):
     if engine_key == "Druckenmiller":
         macro = data.get("macro") or {}
         st.write(macro.get("reason") or "Macro observations unavailable.")
-        st.caption("Historical release vintages unavailable; not a point-in-time macro backtest.")
-    st.caption("Every assessment lists evidence, missing inputs and confidence. "
+        methodology_note("Historical release vintages unavailable; not a point-in-time macro backtest.")
+    methodology_note("Every assessment lists evidence, missing inputs and confidence. "
                "ABSTAIN is not a neutral score; research is not a portfolio order.")
     for decision in items:
         label = f"{decision.get('symbol') or 'UNKNOWN'} · {decision['action']} · {decision['readiness']}"

@@ -87,3 +87,17 @@ def test_terminal_cards_escape_external_text_and_never_promote_blocked_risk():
     assert "&lt;SPY&gt;" in card and "NON OPERARE" in card
     assert "CONDIZIONI MODELLO SUPERATE" not in card
     assert "Conferma &gt; —" in card and "Invalidazione &lt; —" in card
+
+
+def test_studio_chart_displays_only_bounded_actual_scores_and_escapes_labels():
+    import pandas as pd
+    from app.operational_workspace import _score_bars
+    rows = pd.DataFrame([
+        {"symbol":"<TEST>","technical_score":73.5,"asset_class":"Azioni"},
+        {"symbol":"INVALID","technical_score":101,"asset_class":"Forex"},
+        {"symbol":"MISSING","technical_score":float("nan"),"asset_class":"Azioni"},
+    ])
+    rendered = _score_bars(rows)
+    assert "width:73.500%" in rendered and "&lt;TEST&gt;" in rendered
+    assert "INVALID" not in rendered and "MISSING" not in rendered
+    assert "Score qualificati non disponibili" in _score_bars(rows.iloc[0:0])

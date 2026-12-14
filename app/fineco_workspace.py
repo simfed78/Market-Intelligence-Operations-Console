@@ -6,6 +6,7 @@ from urllib.request import Request, urlopen
 import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
+from app.methodology import methodology_note
 
 from src.intelligence.fineco_planner import (
     FINECO_POSITIONS, build_fineco_plan, dashboard_from_public_brief,
@@ -154,7 +155,7 @@ def fineco_workspace(data: dict) -> None:
                 labels=[b[0] for b in buckets],values=[b[1] for b in buckets],
                 hole=.68,sort=False,
                 marker=dict(colors=[b[2] for b in buckets],
-                            line=dict(color="white",width=2)),
+                            line=dict(color="#1a1a23",width=2)),
                 textposition="outside",textinfo="percent",
                 hovertemplate="%{label}: € %{value:,.0f}<extra></extra>",
             ))
@@ -162,7 +163,7 @@ def fineco_workspace(data: dict) -> None:
                 title="Distribuzione del budget confermato",
                 height=340,margin=dict(l=8,r=8,t=45,b=0),
                 legend=dict(orientation="h",y=-.18,x=0,font=dict(size=11)),
-                template="plotly_dark",font=dict(color="#e7edf7"),
+                template="plotly_dark",font=dict(color="#f2f1f8",size=13,family="Inter, Segoe UI, sans-serif"),
                 paper_bgcolor="rgba(0,0,0,0)",
                 annotations=[dict(x=.5,y=.5,text="EUR",showarrow=False,
                                   font=dict(size=17,color="#35d8c3"))],
@@ -174,7 +175,7 @@ def fineco_workspace(data: dict) -> None:
                 "Grafico di allocazione disponibile dopo conferma dei fondi "
                 "e dei valori effettivi del portafoglio."
             )
-        st.caption(
+        methodology_note(
             "Somme indicative prima dei costi, non quantità eseguibili. Fineco acquista "
             "quote intere: verificare sempre prezzo/valuta di quotazione, commissioni "
             "ordinarie o Replay, spread, KID e idoneità prima di ogni operazione."
@@ -245,7 +246,7 @@ def fineco_workspace(data: dict) -> None:
         st.dataframe(pd.DataFrame([{
             "ETF / gruppo":p["name"],"Ruolo":p["role"],"Azione":"MANTENERE / RIVEDERE COSTI",
         } for p in legacy]),hide_index=True,width="stretch")
-        st.caption(
+        methodology_note(
             "Le posizioni in portafoglio non vengono vendute per seguire un ranking "
             "settimanale: ogni eventuale vendita richiede una valutazione indipendente "
             "di plusvalenze, costi e rischi."

@@ -9,12 +9,15 @@ import sqlite3
 from zoneinfo import ZoneInfo
 import pandas as pd
 import streamlit as st
+from app.methodology import methodology_note
 
 from src.intelligence.opportunities import top10
 from src.intelligence.decision_cards import decision_summary
 from src.intelligence.phase3_committee import ranked_decisions
 from src.intelligence.macro_drivers import macro_drivers
 from src.intelligence.historical_warehouse import store
+from src.intelligence.spx_map_feed import load_automatic, report_map
+from src.intelligence.spx_private_feed import fetch_encrypted, decrypt_report
 from app.phase3_cockpit import _jane_street_lab, _decision_journal_lab
 from app.etoro_workspace import etoro_workspace
 
@@ -59,39 +62,70 @@ def _kpi_card(label, value, note, tone="info"):
             f'<div class="td-kpi-note">{escape(str(note))}</div></div>')
 
 
+def _score_bars(candidates):
+    """Chart actual technical scores on a fixed 0–100 scale, not returns."""
+    colors = {"Azioni":"#ac8aff","Obbligazioni":"#55d8bb",
+              "Commodities":"#efbd75","Forex":"#68b8f5"}
+    rows = []
+    for row in candidates.head(6).to_dict("records"):
+        try:
+            score = float(row.get("technical_score"))
+        except (ValueError,TypeError):
+            continue
+        if not math.isfinite(score) or not 0 <= score <= 100:
+            continue
+        color = colors.get(row.get("asset_class"), "#b7a9cf")
+        symbol = escape(str(row.get("symbol") or "—"))
+        rows.append(f'<div class="td-score-row"><span>{symbol}</span>'
+                    f'<div class="td-score-track"><div style="width:{score:.3f}%;background:{color}"></div></div>'
+                    f'<span class="td-score-number">{score:.1f}</span></div>')
+    return "".join(rows) or '<div class="td-empty">Score qualificati non disponibili</div>'
+
+
 def _market_kpis(data, evidence, candidates):
     metrics = data.get("metrics")
     count = len(metrics) if isinstance(metrics, pd.DataFrame) else 0
     valid = (int(metrics["price_status"].eq("VALID").sum())
              if count and "price_status" in metrics.columns else 0)
     macro = data.get("macro") or {}
-    return '<div class="td-kpi-grid">' + "".join([
-        _kpi_card("PREZZI VALIDATI", f"{valid}/{count}" if count else "—",
-                  "Copertura dell'universo", "good" if count and valid == count else "warn"),
-        _kpi_card("MACRO NUMERICO", f"{evidence['numeric']}/{evidence['total']}",
-                  "Valori freschi", "good" if evidence["numeric"] == evidence["total"] else "warn"),
-        _kpi_card("CANDIDATI", len(candidates), "Ranking nel filtro · max 10"),
-        _kpi_card("STATO MACRO", macro.get("status") or "MISSING",
-                  "Contesto, non segnale", "good" if macro.get("status") == "VALID" else "warn"),
-    ]) + '</div>'
+    label = escape(str(macro.get("label") or "Non disponibile"))
+    status = escape(str(macro.get("status") or "MISSING"))
+    coverage = valid / count * 100 if count else 0
+    return (
+        '<div class="td-market-surface"><section class="td-market-lead">'
+        '<div class="td-eyebrow">MARKET COVERAGE</div>'
+        f'<div class="td-lead-number">{valid if count else "—"}<span> / {count if count else "—"}</span></div>'
+        '<div class="td-lead-label">Prezzi qualificati</div>'
+        f'<div class="td-coverage-track"><div style="width:{coverage:.3f}%"></div></div>'
+        '<div class="td-regime"><div class="td-eyebrow">REGIME USA</div>'
+        f'<div class="td-regime-name">{label}</div><span class="td-context-status">{status}</span></div>'
+        '</section><section class="td-market-chart"><div class="td-chart-heading">'
+        '<div><div class="td-eyebrow">MARKET LEADERS</div><div class="td-chart-title">Forza tecnica</div></div>'
+        '<span class="td-chart-scale">0 — 100</span></div>'
+        + _score_bars(candidates) +
+        '<div class="td-market-mini">'
+        f'<div><span>Macro fresco</span><strong>{int(evidence["numeric"])}/{int(evidence["total"])}</strong></div>'
+        f'<div><span>Candidati nel ranking</span><strong>{len(candidates)}</strong></div>'
+        '</div></section></div>'
+    )
 
 
 def _priority_card(row, decision):
     risk = (decision.get("risk") or {}).get("state", "MISSING")
     label = action_label(decision)
     tone = "blocked" if risk != "PASS" else "clear" if decision.get("action") == "BUY NOW" else ""
-    return (f'<div class="td-priority"><div class="ticker">{escape(str(row["symbol"]))}</div>'
+    return (f'<div class="td-priority"><div class="td-priority-top"><div class="ticker">{escape(str(row["symbol"]))}</div>'
+            f'<span class="td-priority-asset">{escape(str(row.get("asset_class") or ""))}</span></div>'
+            f'<div class="td-priority-price">{escape(number(decision.get("price")))} '
+            f'<span>{escape(str(row.get("currency") or ""))}</span></div>'
             f'<div class="status {tone}">{escape(label)} · Risk Officer: {escape(str(risk))}</div>'
-            f'<div class="levels">Chiusura {escape(number(decision.get("price")))} '
-            f'{escape(str(row.get("currency") or ""))}<br>'
-            f'Conferma &gt; {escape(number(decision.get("entry_threshold")))}<br>'
-            f'Invalidazione &lt; {escape(number(decision.get("invalidation")))}</div></div>')
+            f'<div class="levels"><div>Conferma &gt; {escape(number(decision.get("entry_threshold")))}</div>'
+            f'<div>Invalidazione &lt; {escape(number(decision.get("invalidation")))}</div></div></div>')
 
 
 def compact_market(data, ranked, open_asset):
     macro = data.get("macro") or {}
     st.subheader("Contesto di mercato")
-    st.write(f"**{macro.get('label') or 'Non disponibile'}** · {macro.get('status') or 'MISSING'}")
     evidence = macro_drivers(macro)
     candidates = top10(ranked) if not ranked.empty else ranked
     st.markdown(_market_kpis(data, evidence, candidates), unsafe_allow_html=True)
@@ -108,9 +142,9 @@ def compact_market(data, ranked, open_asset):
                        f"Fonte: {item['attribution'] or item['source'] or '—'}")
             if item.get("source_url"):
                 st.markdown(f"[Serie ufficiale]({item['source_url']})")
-        st.caption("Contesto descrittivo: nessuna autorizzazione di ingresso.")
+        methodology_note("Contesto descrittivo: nessuna autorizzazione di ingresso.")
     st.subheader("Opportunità da monitorare")
-    st.caption("Ranking tecnico, non rendimento atteso. Nessun ingresso autorizzato dalla sola graduatoria.")
+    methodology_note("Ranking tecnico, non rendimento atteso. Nessun ingresso autorizzato dalla sola graduatoria.")
     if ranked.empty:
         st.info("Nessuna opportunità disponibile.")
         return
@@ -120,10 +154,11 @@ def compact_market(data, ranked, open_asset):
     decisions = {d["symbol"]: d for d in ranked_decisions(candidates, macro, limit=10)}
     st.markdown("**Tre priorità di ricerca · non ordini**")
     priority_rows = candidates.head(3).to_dict("records")
-    for col, row in zip(st.columns(len(priority_rows)), priority_rows):
-        with col:
-            st.markdown(_priority_card(row, decisions.get(row["symbol"], {})),
-                        unsafe_allow_html=True)
+    with st.container(key="td_priorities"):
+        for col, row in zip(st.columns(len(priority_rows)), priority_rows):
+            with col:
+                st.markdown(_priority_card(row, decisions.get(row["symbol"], {})),
+                            unsafe_allow_html=True)
     count = st.radio("Mostra", [5, 10], index=0, horizontal=True,
                      key="ops_count", label_visibility="collapsed")
     rows = candidates.head(count).to_dict("records")
@@ -137,7 +172,7 @@ def compact_market(data, ranked, open_asset):
                       "Invalidazione <": number(d.get("invalidation")),
                       "Rischio": d.get("risk", {}).get("state", "MISSING")})
     st.dataframe(pd.DataFrame(table), hide_index=True, width="stretch")
-    st.caption("Prezzi di fine seduta. Conferma e invalidazione sono riferimenti tecnici a 20 sedute, non ordini o stop. EV non validato.")
+    methodology_note("Prezzi di fine seduta. Conferma e invalidazione sono riferimenti tecnici a 20 sedute, non ordini o stop. EV non validato.")
     with st.expander("Dettaglio opportunità · motivazione, grafici e fonti"):
         for row in candidates.head(count).to_dict("records"):
             symbol = row["symbol"]
@@ -156,7 +191,7 @@ def compact_market(data, ranked, open_asset):
                     st.write("**Da considerare se:** " + details["confirmation"])
                     st.write("**Tesi da riesaminare se:** " + details["invalidation"])
                     st.write("Risk Officer: " + str((d.get("risk") or {}).get("state", "MISSING")))
-                    st.caption("Target, rapporto rendimento/rischio ed EV non disponibili "
+                    methodology_note("Target, rapporto rendimento/rischio ed EV non disponibili "
                                "senza un setup validato. Nessuna dimensione operativa proposta.")
                     for reason in d.get("risk", {}).get("blockers", []):
                         st.caption(reason)
@@ -171,7 +206,7 @@ def compact_market(data, ranked, open_asset):
         with st.expander("Possibili rotazioni in anticipo"):
             cols = [c for c in ("symbol","name","rvol_20","rs_improvement","observed_at") if c in early]
             st.dataframe(early[cols].head(5), hide_index=True)
-            st.caption("Segnali descrittivi di volume e forza relativa, non flussi netti o ingressi validati.")
+            methodology_note("Segnali descrittivi di volume e forza relativa, non flussi netti o ingressi validati.")
 
 def map_levels(records):
     """Use only the latest archive map, with quality and session metadata visible."""
@@ -198,7 +233,10 @@ def map_levels(records):
         label = level.get("label")
         if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) or v <= 0 or not isinstance(label, str):
             continue
-        values.append({"Livello":label,"SPX":v,"Gruppo":str(level.get("group") or "Altro")})
+        entry = {"Livello":label,"SPX":v,"Gruppo":str(level.get("group") or "Altro")}
+        if isinstance(level.get("source"),str):
+            entry["Fonte"] = level["source"]
+        values.append(entry)
     return {"session":session,"source":source,"available":available,"acquired":acquired,"quality":quality,"levels":values}
 
 def map_readiness(snapshot, *, now=None):
@@ -250,18 +288,103 @@ def spx_scenarios(levels):
     ]
 
 
+@st.cache_data(ttl=300, show_spinner=False)
+def _automatic_snapshot():
+    return load_automatic()
+
+
+@st.cache_data(ttl=300, show_spinner=False)
+def _encrypted_snapshot():
+    # Cache only ciphertext, never decrypted data or unlock keys.
+    return fetch_encrypted()
+
+
+def _lock_spx():
+    st.session_state.pop("ops_spx_unlock",None)
+    st.session_state.pop("ops_spx_private_last",None)
+    st.session_state.pop("ops_spx_unlock_fingerprint",None)
+
+
+def _personal_map(unlock):
+    if not unlock:
+        st.session_state.pop("ops_spx_private_last",None)
+        st.session_state.pop("ops_spx_unlock_fingerprint",None)
+        return None,None
+    import hashlib
+    fingerprint=hashlib.sha256(unlock.strip().encode()).hexdigest()
+    if st.session_state.get("ops_spx_unlock_fingerprint")!=fingerprint:
+        st.session_state.pop("ops_spx_private_last",None)
+        st.session_state["ops_spx_unlock_fingerprint"]=fingerprint
+    encrypted=_encrypted_snapshot()
+    if encrypted is None:
+        previous=st.session_state.get("ops_spx_private_last")
+        return previous,("Ultima mappa personale in sessione · feed non disponibile" if previous else None)
+    candidate=decrypt_report(encrypted,unlock)
+    previous=st.session_state.get("ops_spx_private_last")
+    key=lambda item:(item["session"],datetime.fromisoformat(item["acquired"].replace("Z","+00:00")))
+    if previous is None or key(candidate)>=key(previous):
+        st.session_state["ops_spx_private_last"]=candidate
+    return st.session_state["ops_spx_private_last"],"Sincronizzazione automatica personale · feed cifrato"
+
+
+def _decode_snapshot(document):
+    if isinstance(document, list):
+        return map_levels(document)
+    return report_map(document)
+
+
 def compact_spx():
     st.subheader("SPX · Mappa e decisione")
-    st.caption("Stato: WAIT · nessun feed intraday collegato e nessun edge certificato.")
-    upload = st.file_uploader("Carica snapshot della Pre-Market Map (JSON)",type=["json"],key="ops_spx_map",
-                              help="File warehouse esportato dall'archivio privato; nessun dato broker.")
-    if upload is None:
-        st.info("Mappa non caricata. Nessun livello corrente verificato.")
-    else:
-        try:
+    st.caption("WAIT · Edge non certificato · Dati non live")
+    if st.button("Aggiorna mappa SPX", key="ops_spx_reload"):
+        _automatic_snapshot.clear()
+        _encrypted_snapshot.clear()
+    with st.expander("Mappa personale · anche UNVERIFIED", expanded=not bool(st.session_state.get("ops_spx_unlock"))):
+        unlock=st.text_input("Codice personale SPX",type="password",key="ops_spx_unlock",
+                             help="Sblocca il feed cifrato per questa sessione; non è una credenziale broker.")
+        st.button("Blocca mappa personale",key="ops_spx_lock",on_click=_lock_spx)
+        methodology_note("I dati non verificati restano visibili con fonte e data. Nessun segnale certificato.")
+    with st.expander("Caricamento manuale alternativo"):
+        upload = st.file_uploader("Carica snapshot della Pre-Market Map (JSON)",type=["json"],key="ops_spx_map",
+                                  help="Report o export warehouse; mai credenziali o dati broker.")
+    m, origin = None, None
+    try:
+        if upload is not None:
             if upload.size > 5 * 1024 * 1024:
                 raise ValueError("File oltre 5 MB.")
-            m = map_levels(json.loads(upload.getvalue().decode("utf-8-sig")))
+            m = _decode_snapshot(json.loads(upload.getvalue().decode("utf-8-sig")))
+            origin = "Importazione manuale"
+        else:
+            try:
+                m, origin = _personal_map(unlock)
+            except ValueError:
+                st.warning("Mappa personale non sbloccata: verifica il codice o aggiorna il feed.")
+            auto = _automatic_snapshot() if m is None else {}
+            if auto.get("origin") in {"LOCAL","PUBLIC"}:
+                candidate = auto.get("map") or map_levels(auto["records"])
+                if map_readiness(candidate) != "FUTURE" and candidate.get("levels"):
+                    previous = st.session_state.get("ops_spx_last_auto")
+                    # Never replace a newer snapshot with an older one on a transient failure.
+                    # Compare parsed UTC timestamps, not lexical offsets.
+                    if not previous or (candidate["session"], datetime.fromisoformat(candidate["acquired"].replace("Z","+00:00"))) >= (
+                            previous["session"], datetime.fromisoformat(previous["acquired"].replace("Z","+00:00"))):
+                        st.session_state["ops_spx_last_auto"] = candidate
+                        st.session_state["ops_spx_last_origin"] = auto["origin"]
+                    m = st.session_state["ops_spx_last_auto"]
+                    origin = "Sincronizzazione automatica " + st.session_state["ops_spx_last_origin"]
+            if m is None and st.session_state.get("ops_spx_last_auto"):
+                m = st.session_state["ops_spx_last_auto"]
+                origin = "Ultimo snapshot automatico in sessione · aggiornamento non riuscito"
+    except (ValueError,TypeError,KeyError,AttributeError,sqlite3.Error,OverflowError) as exc:
+        st.error(f"Mappa rifiutata: {exc}")
+        if upload is None and st.session_state.get("ops_spx_last_auto"):
+            m = st.session_state["ops_spx_last_auto"]
+            origin = "Ultimo snapshot automatico in sessione · aggiornamento non riuscito"
+    if m is None:
+        st.info("Nessuna mappa disponibile in chiaro. Sblocca il feed personale oppure usa l'importazione manuale.")
+    else:
+        try:
+            st.caption(origin)
             readiness = map_readiness(m)
             st.caption(f"Seduta {m['session']} · {m['quality']} · {readiness} · "
                        f"fonte {m['source']} · acquisizione {m['acquired']} · "
@@ -292,13 +415,16 @@ def compact_spx():
                         st.dataframe(higher, hide_index=True, column_config={"SPX":st.column_config.NumberColumn(format="%.2f")})
                     else:
                         st.info("Livelli superiori non disponibili.")
-                st.caption("Livelli SPX, non quotazioni CFD/ES; verificare il basis sullo strumento negoziato.")
+                if m.get("context"):
+                    with st.expander("Volatilità e gamma exposure · unità e date originali",expanded=True):
+                        st.dataframe(pd.DataFrame(m["context"]),hide_index=True)
+                methodology_note("Livelli SPX, non quotazioni CFD/ES; verificare il basis sullo strumento negoziato.")
                 plans = spx_scenarios(m["levels"])
                 if plans:
                     with st.expander("Scenari condizionati · non segnali di ingresso",
                                      expanded=readiness == "SESSION_REFERENCE"):
                         st.dataframe(pd.DataFrame(plans), hide_index=True, width="stretch")
-                        st.caption("Ipotesi 5 minuti da verificare; nessun monitoraggio live, stop eseguibile "
+                        methodology_note("Ipotesi 5 minuti da verificare; nessun monitoraggio live, stop eseguibile "
                                    "o probabilità calibrata. Su mappe non certificate o storiche gli scenari "
                                    "sono solo illustrativi.")
         except (ValueError, TypeError, KeyError, AttributeError, sqlite3.Error, OverflowError) as exc:
@@ -320,5 +446,5 @@ def compact_portfolios(data):
     budget = b.number_input("Budget PAC confermato (€)",min_value=0.0,value=None,key="ops_scalable_budget")
     if cash is not None and budget is not None:
         st.metric("Massimo budget compatibile con la liquidità",f"€ {min(cash,budget):,.2f}")
-        st.caption("Tetto aritmetico, non allocazione consigliata; riserva di emergenza e posizioni da verificare separatamente.")
-    st.caption("Consulta Mercati per il contesto; nessun acquisto suggerito senza posizioni e strumenti negoziabili verificati.")
+        methodology_note("Tetto aritmetico, non allocazione consigliata; riserva di emergenza e posizioni da verificare separatamente.")
+    methodology_note("Consulta Mercati per il contesto; nessun acquisto suggerito senza posizioni e strumenti negoziabili verificati.")

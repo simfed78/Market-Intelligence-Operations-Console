@@ -10,13 +10,14 @@ from datetime import datetime
 import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
+from app.methodology import methodology_note
 
 from src.intelligence.etoro_planner import analyze_etoro, parse_private_snapshot
 from src.intelligence.fineco_planner import _validated_signal
 from app.fineco_workspace import _published_research
 
-DARK="#e7edf7"
-TEAL="#35d8c3"
+DARK="#f2f1f8"
+TEAL="#42dfba"
 MINT="#0cad98"
 CORAL="#ef6b69"
 AMBER="#f5b963"
@@ -63,20 +64,20 @@ def _allocation_chart(categories):
     colors={
         "Indici short / CFD":"#ee7771","Bond a leva":"#eda66c",
         "Obbligazionario":"#438eac","Oro e commodities":"#c6a25a",
-        "Azionario / ETF":"#46ab9b","Altri asset":"#9998c9",
+        "Azionario / ETF":"#46ab9b","Altri asset":"#b197ff",
         "Liquidità":"#d3dce4",
     }
     fig=go.Figure(go.Pie(
         labels=[r[0] for r in rows],values=[r[1] for r in rows],
         hole=.66,sort=False,
         marker=dict(colors=[colors.get(r[0],"#93a4bd") for r in rows],
-                    line=dict(width=2,color="#151d2e")),
+                    line=dict(width=2,color="#1a1a23")),
         textinfo="percent",textposition="outside",
         hovertemplate="%{label}: %{value:,.2f} USD (%{percent})<extra></extra>",
     ))
     fig.update_layout(
         template="plotly_dark",height=355,margin=dict(l=5,r=5,t=15,b=10),
-        paper_bgcolor="rgba(0,0,0,0)",font=dict(color=DARK),
+        paper_bgcolor="rgba(0,0,0,0)",font=dict(color=DARK,size=13,family="Inter, Segoe UI, sans-serif"),
         showlegend=True,legend=dict(orientation="h",y=-.12,x=0,font=dict(size=11)),
         annotations=[dict(text="Mark-to-market",font=dict(size=12,color=DARK),
                           showarrow=False,x=.5,y=.50)],
@@ -105,7 +106,7 @@ def _stress_chart(stress):
         plot_bgcolor="rgba(0,0,0,0)",font=dict(color=DARK),
         margin=dict(l=0,r=10,t=22,b=45),yaxis=dict(
             range=[0,ymax*1.2],title="Perdita aggiuntiva teorica (USD)",
-            gridcolor="#29364b",zeroline=False,
+            gridcolor="#33333e",zeroline=False,
         ),legend=dict(orientation="h",y=-.23,x=0),
     )
     fig.update_xaxes(showgrid=False)
@@ -183,7 +184,7 @@ def etoro_workspace(data: dict) -> None:
             st.plotly_chart(_allocation_chart(result["category_values"]),
                             width="stretch",key="etoro_allocation_donut",
                             config={"displaylogo":False})
-            st.caption(
+            methodology_note(
                 "Valori correnti delle posizioni, non nozionali leveraged. "
                 "Le allocazioni mark-to-market non misurano da sole il rischio."
             )
@@ -192,7 +193,7 @@ def etoro_workspace(data: dict) -> None:
             st.plotly_chart(_stress_chart(result["stress"]),
                             width="stretch",key="etoro_short_stress",
                             config={"displaylogo":False})
-            st.caption(
+            methodology_note(
                 "Effetto lineare sui soli short SPX500, a tassi invariati. "
                 "Esclude gap, costi overnight, altre posizioni e margin call."
             )
@@ -232,7 +233,7 @@ def etoro_workspace(data: dict) -> None:
                     "Stop loss","P/L aperto USD","Leva"]],
                 hide_index=True,width="stretch",
             )
-            st.caption(
+            methodology_note(
                 "Stop loss indicativi dal broker. Non garantiscono "
                 "esecuzioni al prezzo previsto, specialmente sui gap."
             )
@@ -240,10 +241,9 @@ def etoro_workspace(data: dict) -> None:
         "Ordini pendenti nello snapshot: "+str(result["pending_orders_count"])+
         " · Nessun ordine può essere inviato da questa dashboard."
     )
-    with st.expander("Metodologia e limiti"):
-        for item in result["limitations"]:
-            st.write("• "+item)
-        st.write(
+    for item in result["limitations"]:
+        methodology_note(item)
+    methodology_note(
             "I segnali multi-asset della dashboard possono contestualizzare "
             "SPY, obbligazioni e oro, ma non modificano retroattivamente "
             "il rischio delle posizioni né autorizzano trade."

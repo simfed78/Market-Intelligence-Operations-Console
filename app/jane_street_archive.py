@@ -7,6 +7,7 @@ import math
 from datetime import datetime
 import pandas as pd
 import streamlit as st
+from app.methodology import methodology_note
 from src.intelligence.historical_warehouse import store
 
 
@@ -52,7 +53,7 @@ def render_archive():
 
 def _volatility(bars):
     st.subheader("Volatility Lab")
-    st.caption("Descriptive, backward-looking volatility; not a calibrated forecast or implied-versus-future-realized trading edge.")
+    methodology_note("Descriptive, backward-looking volatility; not a calibrated forecast or implied-versus-future-realized trading edge.")
     if bars.empty:
         st.info("Daily SPX and VIX observations required for volatility charts.")
         return
@@ -80,4 +81,4 @@ def _volatility(bars):
     if "^VIX" in panel:
         vol["VIX (30-day implied, %)"]=panel["^VIX"]
     st.line_chart(vol)
-    st.caption("Annualization assumes 252 trading sessions and consecutive observations; missing sessions must be audited before research use. VIX and trailing realized volatility have different time windows.")
+    methodology_note("Annualization assumes 252 trading sessions and consecutive observations; missing sessions must be audited before research use. VIX and trailing realized volatility have different time windows.")
