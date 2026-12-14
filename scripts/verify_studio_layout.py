@@ -26,11 +26,17 @@ def main():
                 chartX:chart.x,chartY:chart.y,notesCollapsed:notes&&!notes.open,
                 scoreBars:document.querySelectorAll('.td-score-row').length,
                 priorityCards:document.querySelectorAll('.td-priority').length,
-                font:getComputedStyle(surface).fontFamily};
+                font:getComputedStyle(surface).fontFamily,
+                navY:document.querySelector('.st-key-ops_section [role="radiogroup"]').getBoundingClientRect().top,
+                headerBottom:document.querySelector('[data-testid="stHeader"]')?.getBoundingClientRect().bottom || 0};
             }""")
             print(label, metrics, flush=True)
             assert metrics["notesCollapsed"] and metrics["scoreBars"]>0
             assert metrics["priorityCards"]==3
+            assert "system-ui" in metrics["font"], metrics
+            assert metrics["navY"] >= metrics["headerBottom"] - 2, metrics
+            for section in ("Mercati","SPX intraday","Portafogli","Ricerca"):
+                assert page.get_by_text(section,exact=True).first.is_visible(), section
             if label=="iphone":
                 assert metrics["chartY"]>metrics["leadY"]
                 assert metrics["width"]<=width+10
