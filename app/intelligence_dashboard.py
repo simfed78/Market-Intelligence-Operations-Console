@@ -97,7 +97,6 @@ def _styles() -> None:
     }
     .stApp [data-testid="stMetricLabel"] {color:var(--td-muted);font-size:calc(.82rem + 1pt);font-weight:650;}
     .stApp [data-testid="stMetricValue"] {color:var(--td-ink);font-weight:680;letter-spacing:-.035em;}
-    .stApp [data-testid="stVerticalBlockBorderWrapper"]>div,
     .stApp [data-testid="stExpander"] {border-radius:18px!important;border-color:var(--td-line)!important;background:var(--td-panel);}
     .stApp [data-testid="stDataFrame"] {border-radius:10px;overflow:hidden;border:1px solid var(--td-line);}
     .stApp button {border-radius:12px;min-height:40px;}
@@ -155,7 +154,7 @@ def _styles() -> None:
     }
     /* Studio composition: surface hierarchy rather than outlined widgets. */
     .stApp [data-testid="stAppViewContainer"] {background:#0b0b10;}
-    .stApp .block-container {max-width:1320px;padding-top:1.75rem;}
+    .stApp .block-container {max-width:1320px;padding-top:4.15rem;}
     .stApp [data-testid="stVerticalBlock"] {gap:.8rem;}
     .stApp .st-key-td_header [data-testid="stHorizontalBlock"] {align-items:center;}
     .stApp .st-key-td_header h1 {font-size:calc(1.45rem + 1pt);letter-spacing:-.045em;font-weight:650;}
@@ -218,6 +217,32 @@ def _styles() -> None:
       .td-market-lead {padding:0;}
       .td-market-chart {border-left:0;border-top:1px solid #282531;padding:16px 0 0;}
       .td-priority {min-height:0;}
+    }
+    /* Override the native Streamlit font on the actual rendered containers. */
+    .stApp .block-container,
+    .stApp .block-container [data-testid="stMarkdownContainer"],
+    .stApp .block-container [data-testid="stMarkdownContainer"] p,
+    .stApp .block-container h1,.stApp .block-container h2,.stApp .block-container h3,
+    .stApp .block-container [role="radiogroup"] label,
+    .stApp .block-container [data-testid="stCaptionContainer"],
+    .td-market-surface,.td-priority {
+      font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif!important;
+    }
+    .stApp [data-testid="stHeader"] {background:transparent;}
+    .stApp .st-key-ops_section [role="radiogroup"] label[data-baseweb="radio"] > div:first-child {
+      position:absolute;opacity:0;width:1px;height:1px;overflow:hidden;
+    }
+    .stApp .st-key-ops_section [role="radiogroup"] label {justify-content:center;}
+    .stApp .st-key-ops_section [role="radiogroup"] label p {white-space:nowrap;}
+    .stApp .st-key-td_header h1 {font-weight:620;}
+    .stApp .block-container h3 {font-weight:600;}
+    .stApp .st-key-td_methodology [data-testid="stCaptionContainer"] p {font-size:.78rem;}
+    @media(max-width:760px) {
+      .stApp .block-container {padding-top:3.85rem;}
+      .stApp .st-key-td_header [data-testid="stVerticalBlock"] {gap:.4rem;}
+      .td-market-lead {padding:0;}
+      .td-regime {padding-top:10px;}
+      .td-coverage-track {margin:12px 0 16px;}
     }
     </style>""", unsafe_allow_html=True)
 
@@ -713,7 +738,7 @@ def _quality(data: dict, filtered: pd.DataFrame) -> None:
 
 
 def _render_page() -> None:
-    st.set_page_config(page_title="Trading Desk", page_icon="◈", layout="wide")
+    st.set_page_config(page_title="Trading Desk", page_icon="◈", layout="wide", initial_sidebar_state="collapsed")
     # Keep old deep links usable; migrate the legacy navigation once.
     if "ops_section" not in st.session_state:
         old = st.session_state.get("workspace", "Overview")
