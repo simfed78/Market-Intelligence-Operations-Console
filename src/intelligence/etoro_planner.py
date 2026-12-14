@@ -1,7 +1,7 @@
 """Pure, conservative eToro REAL risk research from a user-supplied snapshot.
 
 IMPORTANT: this module has NO eToro API client, orders, authenticated tokens,
-shared persistent storage, market execution, or access to Fineco holdings.
+shared persistent storage, market execution, or access to other holdings.
 The snapshot can be exported privately through the ChatGPT eToro connector
 and deliberately imported by the owner into their Streamlit session.
 """
@@ -217,7 +217,7 @@ def analyze_etoro(snapshot, *, reduction_pct=0):
             "priority":4,"severity":"MEDIA","instrument":"Nuove operazioni",
             "verb":"NESSUN NUOVO ACQUISTO",
             "reason":"Liquidità limitata e rischio già concentrato; nessun nuovo versamento previsto.",
-            "checkpoint":"Non impegnare Fineco né aggiungere leva per recuperare perdite.",
+            "checkpoint":"Non aggiungere leva per recuperare perdite.",
         })
     if not actions:
         actions.append({
@@ -249,6 +249,6 @@ def analyze_etoro(snapshot, *, reduction_pct=0):
             "Scenari lineari solo sullo short SPX500, senza gap, altre posizioni o costi.",
             "Il rapporto margine utilizzato/equity NON è un livello di margin call.",
             "Ribilanciamento illustrativo, mai un ordine o una promessa di recupero.",
-            "Conto eToro REALE, nessun versamento aggiuntivo, Fineco separato.",
+            "Conto eToro REALE, nessun versamento aggiuntivo, altri conti separati.",
         ],
     }

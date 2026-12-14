@@ -23,7 +23,6 @@ from src.intelligence.hosted import start_public_refresh, public_status
 from src.intelligence.macro_drivers import macro_drivers
 from src.intelligence.opportunities import rank_opportunities, top10, MODEL_VERSION, WEIGHTS
 from src.intelligence.decision_cards import decision_summary
-from app.fineco_workspace import fineco_workspace
 from app.etoro_workspace import etoro_workspace
 from app.phase3_cockpit import render_cockpit, render_engine_view
 from src.intelligence.phase3_committee import ranked_decisions
@@ -34,8 +33,8 @@ GREEN = "#35d8c3"
 AMBER = "#f5b963"
 RED = "#fb7185"
 COLORS = ["#b197ff", "#42dfba", "#62b5f5", "#f5c46b", "#d782e7", RED, "#b3c2d8"]
-APP_RELEASE = "4C-STUDIO-COMPOSITION-2026-12-13"
-VIEWS = ["Overview", "Investment Committee", "Druckenmiller · Macro", "Livermore · Execution", "Burry · Mispricing", "Buffett · Quality", "Jane Street · Expected Value", "Fineco · Piano operativo", "eToro · Piano operativo", "Asset explorer", "Capital flows", "Macro & relative value", "Trading Desk monitor", "Data quality"]
+APP_RELEASE = "4C-STUDIO-2026-12-14"
+VIEWS = ["Overview", "Investment Committee", "Druckenmiller · Macro", "Livermore · Execution", "Burry · Mispricing", "Buffett · Quality", "Jane Street · Expected Value", "eToro · Piano operativo", "Asset explorer", "Capital flows", "Macro & relative value", "Trading Desk monitor", "Data quality"]
 HORIZONS = {"1 mese": ("momentum_1m", "ret_21"), "3 mesi": ("momentum_3m", "ret_63"), "6 mesi": ("momentum_6m", "ret_126"), "12 mesi": ("momentum_12m", "ret_252")}
 READINESS_ORDER = {"research candidate": 2, "watch": 1, "blocked": 0}
 
@@ -503,7 +502,7 @@ def _overview(data: dict, filtered: pd.DataFrame, score: str, return_col: str) -
         st.write(str(macro.get('reason','Fonti macro mancanti.')))
     st.markdown(
         '<div class="td-signal-band"><b>Segnali operativi</b> · '
-        'il ranking alimenta Fineco ed eToro, ma non autorizza acquisti o vendite. '
+        'il ranking alimenta eToro, ma non autorizza acquisti o vendite. '
         'La qualità delle fonti è parte della decisione.</div>',unsafe_allow_html=True,
     )
     st.subheader("Top 10 Multi-Asset Opportunities")
@@ -748,7 +747,6 @@ def _render_page() -> None:
     for param, section, detail in (
         ("jane", "SPX intraday", None),
         ("etoro", "Portafogli", "eToro"),
-        ("fineco", "Ricerca", "Fineco · Piano operativo"),
         ("scalable", "Portafogli", "Scalable Capital"),
     ):
         if st.query_params.get(param) == "1":
@@ -876,13 +874,9 @@ def _render_page() -> None:
     if st.session_state.get("ops_research") not in research_views:
         st.session_state["ops_research"] = "Asset explorer"
     detail = st.selectbox("Approfondimenti", research_views, key="ops_research",
-        format_func=lambda v: ("Fineco · archivio legacy" if v == "Fineco · Piano operativo"
-                               else "Overview · ricerca completa" if v == "Overview" else v))
+        format_func=lambda v: ("Overview · ricerca completa" if v == "Overview" else v))
     if detail == "Overview":
         _overview(data, filtered, score, ret)
-    elif detail == "Fineco · Piano operativo":
-        st.warning("Workspace storico Fineco: non rappresenta il portafoglio Scalable Capital.")
-        fineco_workspace(data)
     elif detail in ("Investment Committee","Druckenmiller · Macro","Livermore · Execution",
                     "Burry · Mispricing","Buffett · Quality","Jane Street · Expected Value"):
         render_engine_view(detail, data, filtered, suffix)

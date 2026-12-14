@@ -13,8 +13,6 @@ import streamlit as st
 from app.methodology import methodology_note
 
 from src.intelligence.etoro_planner import analyze_etoro, parse_private_snapshot
-from src.intelligence.fineco_planner import _validated_signal
-from app.fineco_workspace import _published_research
 
 DARK="#f2f1f8"
 TEAL="#42dfba"

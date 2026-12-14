@@ -37,7 +37,7 @@ def _candidates(data, filtered, horizon):
 def _portfolio_note():
     methodology_note(
         "Portfolio impact: DATA UNAVAILABLE in the public Committee. "
-        "Fineco and eToro remain separate, session-private workflows; "
+        "Scalable and eToro remain separate, session-private workflows; "
         "an account snapshot is not inferred from prices, and no orders are sent."
     )
 

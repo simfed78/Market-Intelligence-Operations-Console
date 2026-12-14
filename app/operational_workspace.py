@@ -17,7 +17,6 @@ from src.intelligence.phase3_committee import ranked_decisions
 from src.intelligence.macro_drivers import macro_drivers
 from src.intelligence.historical_warehouse import store
 from src.intelligence.spx_map_feed import load_automatic, report_map
-from src.intelligence.spx_private_feed import fetch_encrypted, decrypt_report
 from app.phase3_cockpit import _jane_street_lab, _decision_journal_lab
 from app.etoro_workspace import etoro_workspace
 
@@ -28,8 +27,8 @@ def route_workspace(value):
         return value
     if value == "Overview":
         return "Mercati"
-    if value in ("eToro · Piano operativo", "Fineco · Piano operativo"):
-        return "Portafogli" if value.startswith("eToro") else "Ricerca"
+    if value == "eToro · Piano operativo":
+        return "Portafogli"
     if value == "Jane Street · Expected Value":
         return "SPX intraday"
     return "Ricerca"
@@ -296,6 +295,7 @@ def _automatic_snapshot():
 @st.cache_data(ttl=300, show_spinner=False)
 def _encrypted_snapshot():
     # Cache only ciphertext, never decrypted data or unlock keys.
+    from src.intelligence.spx_private_feed import fetch_encrypted
     return fetch_encrypted()
 
 
@@ -315,6 +315,7 @@ def _personal_map(unlock):
     if st.session_state.get("ops_spx_unlock_fingerprint")!=fingerprint:
         st.session_state.pop("ops_spx_private_last",None)
         st.session_state["ops_spx_unlock_fingerprint"]=fingerprint
+    from src.intelligence.spx_private_feed import decrypt_report
     encrypted=_encrypted_snapshot()
     if encrypted is None:
         previous=st.session_state.get("ops_spx_private_last")
@@ -333,6 +334,7 @@ def _decode_snapshot(document):
     return report_map(document)
 
 
+@st.fragment(run_every="5m")
 def compact_spx():
     st.subheader("SPX · Mappa e decisione")
     st.caption("WAIT · Edge non certificato · Dati non live")
@@ -357,6 +359,9 @@ def compact_spx():
         else:
             try:
                 m, origin = _personal_map(unlock)
+            except ImportError:
+                st.warning("Feed cifrato indisponibile. Verificare cryptography.")
+                m, origin = None, None
             except ValueError:
                 st.warning("Mappa personale non sbloccata: verifica il codice o aggiorna il feed.")
             auto = _automatic_snapshot() if m is None else {}
@@ -439,11 +444,12 @@ def compact_portfolios(data):
     if broker == "eToro":
         etoro_workspace(data)
         return
-    st.subheader("Scalable Capital · PAC")
+    st.subheader("Scalable Capital · Trading e deposito")
     st.info("Nessun collegamento live a Scalable nella dashboard. I valori qui sotto sono inseriti manualmente e restano nella sessione.")
     a,b = st.columns(2)
-    cash = a.number_input("Liquidità disponibile (€)",min_value=0.0,value=None,key="ops_scalable_cash")
+    cash = a.number_input("Liquidità Trading (€)",min_value=0.0,value=None,key="ops_scalable_cash")
     budget = b.number_input("Budget PAC confermato (€)",min_value=0.0,value=None,key="ops_scalable_budget")
+    st.number_input("Deposito non vincolato (€) · escluso dal PAC", min_value=0.0, value=None, key="ops_scalable_deposit")
     if cash is not None and budget is not None:
         st.metric("Massimo budget compatibile con la liquidità",f"€ {min(cash,budget):,.2f}")
         methodology_note("Tetto aritmetico, non allocazione consigliata; riserva di emergenza e posizioni da verificare separatamente.")
