@@ -33,7 +33,7 @@ GREEN = "#35d8c3"
 AMBER = "#f5b963"
 RED = "#fb7185"
 COLORS = ["#b197ff", "#42dfba", "#62b5f5", "#f5c46b", "#d782e7", RED, "#b3c2d8"]
-APP_RELEASE = "4C-STUDIO-2026-12-14"
+APP_RELEASE = "4C-ARCHIVE-2026-12-15"
 VIEWS = ["Overview", "Investment Committee", "Druckenmiller · Macro", "Livermore · Execution", "Burry · Mispricing", "Buffett · Quality", "Jane Street · Expected Value", "eToro · Piano operativo", "Asset explorer", "Capital flows", "Macro & relative value", "Trading Desk monitor", "Data quality"]
 HORIZONS = {"1 mese": ("momentum_1m", "ret_21"), "3 mesi": ("momentum_3m", "ret_63"), "6 mesi": ("momentum_6m", "ret_126"), "12 mesi": ("momentum_12m", "ret_252")}
 READINESS_ORDER = {"research candidate": 2, "watch": 1, "blocked": 0}
@@ -746,6 +746,7 @@ def _render_page() -> None:
             st.session_state["ops_research"] = old
     for param, section, detail in (
         ("jane", "SPX intraday", None),
+        ("archive", "Ricerca", "Jane Street · Expected Value"),
         ("etoro", "Portafogli", "eToro"),
         ("scalable", "Portafogli", "Scalable Capital"),
     ):

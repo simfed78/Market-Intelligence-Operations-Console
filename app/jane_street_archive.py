@@ -8,6 +8,7 @@ from datetime import datetime
 import pandas as pd
 import streamlit as st
 from app.methodology import methodology_note
+from app.intraday_archive import render_intraday_archive
 from src.intelligence.historical_warehouse import store
 
 
@@ -16,7 +17,7 @@ def render_archive():
     st.caption("Import market-only JSON snapshots from the private archive. This hosted view is session-only; do not upload private trades, account data or licensed data not permitted for this use.")
     uploads = st.file_uploader("Historical archive JSON",type=["json"],accept_multiple_files=True,key="js_archive")
     if not uploads:
-        st.info("No archive attached. The daily collection task and the local SQLite warehouse are separate from this hosted session.")
+        st.info("Carica un export di dati di mercato autorizzato per aprire candele, corpo e code, rapporti di volatilità e volume SPY.")
         return
     if sum(f.size for f in uploads)>20*1024*1024:
         st.error("Maximum combined upload 20 MB.")
@@ -46,6 +47,7 @@ def render_archive():
             bars=pd.read_sql_query("""SELECT instrument,source,observed_at,acquired_at,payload
                     FROM observations WHERE series='OHLC_1d' AND instrument IN ('^GSPC','^VIX')
                     ORDER BY acquired_at""",db)
+            render_intraday_archive(db)
             _volatility(bars)
     except (ValueError,TypeError,KeyError,AttributeError,sqlite3.Error,OverflowError) as exc:
         st.error(f"Archive rejected: {exc}")
