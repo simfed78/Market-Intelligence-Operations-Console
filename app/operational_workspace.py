@@ -334,10 +334,60 @@ def _decode_snapshot(document):
     return report_map(document)
 
 
+
+def render_private_archive():
+    """Aggregate only; no automatic upload of market data or persistent cloud cache."""
+    import os
+    import platform
+    import json
+    from pathlib import Path
+    from src.intelligence.spx_archive_insights import validate
+    st.markdown("**Contesto operativo · archivio cash SPX**")
+    st.warning("ATTENDERE · Nessuna probabilità o ingresso certificati. Verifica quotazione live e mappa della seduta.")
+    local = None
+    if platform.system()=="Darwin" and os.getenv("TRADING_DESK_PUBLIC")!="1":
+        local=Path(os.getenv("TRADING_DESK_SPX_INSIGHTS_FILE",
+            str(Path.home()/"Documents"/"TRADING DESK"/"data"/"cache"/"spx_archive_insights.json"))).expanduser()
+    upload = st.file_uploader("Carica riepilogo privato Studio 4C (JSON, solo statistiche)",
+        type=["json"],key="ops_spx_insights",help="Non caricare warehouse, CSV, dati broker o credenziali. Il riepilogo caricato viene elaborato dal runtime Streamlit della sessione; usa il Mac se non vuoi trasmettere il file.")
+    try:
+        if upload is not None:
+            raw=upload.getvalue()
+        elif local is not None and local.is_file():
+            with local.open("rb") as f:
+                raw=f.read(100001)
+        else:
+            st.info("Riepilogo non caricato: scarica il JSON aggregato dalla Library. Nessuna statistica simulata.")
+            return
+        if len(raw)>100000:
+            raise ValueError("File troppo grande")
+        doc=validate(json.loads(raw.decode("utf-8-sig")))
+        if not doc["cohorts"]:
+            st.info("Nessuna seduta completa nel riepilogo.")
+            return
+        choices=doc["cohorts"]
+        index=st.selectbox("Serie nativa",range(len(choices)),format_func=lambda i:
+            f"{choices[i]['interval_minutes']}m · {choices[i]['source']} · {choices[i]['complete_sessions']} sedute",key="ops_spx_insights_cohort")
+        c=choices[index]; m=c["metrics"]; n=c["complete_sessions"]
+        st.caption(f"{c['first_session']} — {c['last_session']} · {c['bars']} barre · {c['pit_bars']} con disponibilità documentata · non live")
+        a,b,d=st.columns(3)
+        a.metric("Sedute complete",n)
+        b.metric("Range seduta mediano",f"{m['median_session_range']:.1f} pt")
+        d.metric("Range 30m mediano",f"{m['median_opening_range_30m']:.1f} pt")
+        st.markdown("**Cosa osservare durante la seduta**")
+        st.write("Dopo le 10:00 NY, delimita massimo e minimo dei primi 30 minuti. Una rottura non basta a dimostrare un vantaggio: attendi conferma o rifiuto del livello, verifica DEM e gamma della stessa seduta.")
+        st.write(f"Nel campione, {m['or_both_sides']}/{n} sedute hanno superato entrambi i lati del range iniziale; solo lato alto {m['or_up_only']}/{n}, solo lato basso {m['or_down_only']}/{n}, nessuno {m['or_neither']}/{n}. Frequenze descrittive, non probabilità previsionali.")
+        with st.expander("Dimensioni candele e qualità"):
+            st.write(f"Corpo mediano {m['median_bar_body']:.2f} pt · coda superiore {m['median_upper_wick']:.2f} · inferiore {m['median_lower_wick']:.2f}.")
+            st.caption("Range e code non sono livelli di stop/target. Frequenze native alternative sullo stesso periodo non sono campioni indipendenti. Nessuna validazione out-of-sample; nessun edge certificato.")
+    except (ValueError,TypeError,KeyError,AttributeError,OSError,UnicodeError,OverflowError) as exc:
+        st.error(f"Riepilogo rifiutato: {exc}")
+
+
 @st.fragment(run_every="5m")
 def compact_spx():
     st.subheader("SPX · Mappa e decisione")
-    st.caption("WAIT · Edge non certificato · Dati non live")
+    render_private_archive()
     if st.button("Aggiorna mappa SPX", key="ops_spx_reload"):
         _automatic_snapshot.clear()
         _encrypted_snapshot.clear()
